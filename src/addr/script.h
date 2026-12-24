@@ -44,6 +44,7 @@ inline constexpr uintptr_t kScriptGetPlayerRace = 0x005a80e0;
 inline constexpr uintptr_t kScriptObjRaceStrPref = 0x005aab60;
 inline constexpr uintptr_t kScriptObjRaceStrPrefLow = 0x005aac90;
 inline constexpr uintptr_t kScriptFnObjPlayer = 0x005ab290;
+inline constexpr uintptr_t kScriptFnObjIsSentry = 0x005ad500;
 inline constexpr uintptr_t kObjRace = 0x005ada20;
 // CVXScriptObj::GetCommand (__thiscall object, index; ret 4): the order at that place of its queue, read without looking at how many there are.
 inline constexpr uintptr_t kGetCommand = 0x005ae130;

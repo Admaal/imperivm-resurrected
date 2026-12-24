@@ -10,6 +10,7 @@
 #include "hooks/handleguard.h"
 #include "hooks/codepatch.h"
 #include "hooks/hookcount.h"
+#include "hooks/scriptobj.h"
 #include "core/log.h"
 #include "addr/script.h"
 #include "addr/world.h"
@@ -33,7 +34,7 @@ struct Range {
 };
 Range g_text, g_rdata;
 
-Native_t g_origEvalAttach = nullptr, g_origAdvHeroSkills = nullptr, g_origHasFreedom = nullptr;
+Native_t g_origEvalAttach = nullptr, g_origAdvHeroSkills = nullptr, g_origHasFreedom = nullptr, g_origIsSentry = nullptr;
 void *g_squadizeCont = nullptr, *g_squadizeNext = nullptr;
 void *g_commandDefCont = nullptr, *g_commandDefNone = nullptr;
 void *g_mageMemberCont = nullptr, *g_mageMemberNext = nullptr;
@@ -42,14 +43,14 @@ void *g_distLeaderCont = nullptr, *g_distNext = nullptr;
 void *g_presenceLeaderCont = nullptr, *g_presenceNone = nullptr;
 
 enum Site { kSiteEvalAttach, kSiteHeroSkills, kSiteAddSquadUnits, kSiteFirstUnit, kSiteSquadize, kSiteThreadLook, kSiteCommandDef,
-	kSiteHasFreedom, kSiteCollect, kSiteSetPosition, kSiteNoCommand, kSiteNoLeader, kSiteCount };
+	kSiteHasFreedom, kSiteCollect, kSiteSetPosition, kSiteNoCommand, kSiteNoLeader, kSiteIsSentry, kSiteCount };
 const char *const kSiteNames[kSiteCount] = {"Squad.EvalAttach with a leader that is not a unit or has no squad",
 	"Hero.TSAdvHeroSkills on an object that is not a hero", "an army member that is not a unit while adding squads to a target",
 	"a squad whose first member is not a unit", "a unit that cannot join a squad while grouping units",
 	"a squad member that is not a unit while a squad looks around", "the command parameters of an object whose command queue is empty",
 	"Unit.HasFreedom on an object that is not a unit", "a squad member that is not a unit in GetPlayerUnits",
 	"moving a unit out of a building that is no longer there", "the order of a unit without any (a food wagon destroyed on its way)",
-	"an army whose first unit is gone while the AI looks at where the armies are"};
+	"an army whose first unit is gone while the AI looks at where the armies are", "Obj.IsSentry on something that is not an object of the map"};
 volatile LONG g_rejected[kSiteCount] = {};
 
 void Rejected(Site site)
@@ -93,6 +94,11 @@ char *KindOf(char *obj, uintptr_t classNameSlot)
 bool IsUnit(char *obj)
 {
 	return KindOf(obj, addr::kUnitClassName) != nullptr;
+}
+
+bool IsMapObj(char *obj)
+{
+	return KindOf(obj, addr::kMapObjClassName) != nullptr;
 }
 
 char *ScriptObj(int top, int at)
@@ -139,6 +145,16 @@ int __cdecl HookHasFreedom(int *sp)
 		return 0;
 	}
 	return g_origHasFreedom(sp);
+}
+
+// The AI asks it about the last attacker of a squad (data/ai/squadmonitor.vs), whose handle the squad keeps after it dies.
+int __cdecl HookIsSentry(int *sp)
+{
+	if (AnswerNoIfGone(sp, reinterpret_cast<char **>(addr::kHandleTable), &IsMapObj)) {
+		Rejected(kSiteIsSentry);
+		return 0;
+	}
+	return g_origIsSentry(sp);
 }
 
 typedef void(__fastcall *SetPosition_t)(char *unit, void *edx, void *pos, int a, int b);
@@ -413,6 +429,7 @@ void InstallHandleGuard(bool knownExe)
 		{"Squad.EvalAttach", HookInstall(addr::kScriptFnSquadEvalAttach, &HookEvalAttach, &g_origEvalAttach)},
 		{"Hero.TSAdvHeroSkills", HookInstall(addr::kScriptFnHeroTSAdvHeroSkills, &HookAdvHeroSkills, &g_origAdvHeroSkills)},
 		{"Unit.HasFreedom", HookInstall(addr::kScriptFnUnitHasFreedom, &HookHasFreedom, &g_origHasFreedom)},
+		{"Obj.IsSentry", HookInstall(addr::kScriptFnObjIsSentry, &HookIsSentry, &g_origIsSentry)},
 		{"AddSquadUnits", CallInsteadOfIsDead(addr::kAddSquadUnitsIsDead, reinterpret_cast<void *>(&AddSquadUnitsIsDead))},
 		{"TVXSquad::ThreadLook", CallInsteadOfIsDead(addr::kThreadLookIsDead, reinterpret_cast<void *>(&ThreadLookIsDead))},
 		{"Unit::BestProtPos", RedirectCall(addr::kBestProtPosFirstUnit, addr::kGetFirstUnit, reinterpret_cast<void *>(&FirstUnitChecked)) &&
