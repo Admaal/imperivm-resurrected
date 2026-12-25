@@ -16,7 +16,6 @@
 #include "miniaudio.h"
 #include "core/config.h"
 #include "core/playeralert.h"
-#include "core/rainsound.h"
 #include "hooks/dmshim.h"
 #include "core/log.h"
 #include "hooks/gamefiles.h"
@@ -805,7 +804,7 @@ struct Sample {
 	bool ready = false;
 	DWORD started = 0;
 };
-constexpr int kSamples = 7;
+constexpr int kSamples = 6;
 Sample g_samples[kSamples];
 }
 
@@ -841,56 +840,111 @@ void SoundSamplePlay(int key, const std::vector<uint8_t> &wav, float volume, int
 }
 
 namespace {
-struct RainSound {
+struct MadeSound {
 	ma_audio_buffer buf;
 	ma_sound snd;
-	bool tried = false, ready = false;
+	bool ready = false;
+	// Of one that goes round: what it was last set to, and when.
 	float volume = 0;
+	DWORD changed = 0;
 };
-RainSound g_rain;
-const float kRainLoopSeconds = 12;
-const ma_uint64 kRainFadeMs = 900;
+MadeSound g_loops[kLoopSounds], g_shots[kShotSounds];
+const ma_uint64 kLoopFadeMs = 900, kShotFadeMs = 300;
 // A change smaller than this waits for the next one, and so does one less than this many ms after the last: each starts a fade of its own.
-const float kRainStep = 0.02f;
-const DWORD kRainEveryMs = 250;
+const float kLoopStep = 0.03f;
+const DWORD kLoopEveryMs = 250;
 
-bool MakeRain()
+void MakeSound(MadeSound &s, const std::vector<float> &data, bool round)
 {
-	if (g_rain.tried) return g_rain.ready;
-	g_rain.tried = true;
-	const std::vector<float> loop = RainLoop(ma_engine_get_sample_rate(&g_engine), kRainLoopSeconds);
-	const ma_audio_buffer_config cfg = ma_audio_buffer_config_init(ma_format_f32, 2, loop.size() / 2, loop.data(), nullptr);
-	if (loop.empty() || ma_audio_buffer_init_copy(&cfg, &g_rain.buf) != MA_SUCCESS) {
-		LogE("audio", "the sound of the rain could not be made");
-		return false;
+	std::lock_guard<std::mutex> lock(g_uiMx);
+	if (s.ready || !g_engineReady || data.empty()) return;
+	const ma_audio_buffer_config cfg = ma_audio_buffer_config_init(ma_format_f32, 2, data.size() / 2, data.data(), nullptr);
+	if (ma_audio_buffer_init_copy(&cfg, &s.buf) != MA_SUCCESS) {
+		LogE("audio", "a sound of the weather could not be made");
+		return;
 	}
-	if (ma_sound_init_from_data_source(&g_engine, &g_rain.buf, MA_SOUND_FLAG_NO_SPATIALIZATION, nullptr, &g_rain.snd) != MA_SUCCESS) {
-		ma_audio_buffer_uninit(&g_rain.buf);
-		LogE("audio", "the sound of the rain cannot be played");
-		return false;
+	if (ma_sound_init_from_data_source(&g_engine, &s.buf, MA_SOUND_FLAG_NO_SPATIALIZATION, nullptr, &s.snd) != MA_SUCCESS) {
+		ma_audio_buffer_uninit(&s.buf);
+		LogE("audio", "a sound of the weather cannot be played");
+		return;
 	}
-	ma_sound_set_looping(&g_rain.snd, MA_TRUE);
-	g_rain.ready = true;
+	ma_sound_set_looping(&s.snd, round ? MA_TRUE : MA_FALSE);
+	s.ready = true;
+}
+}
+
+unsigned SoundRate()
+{
+	std::lock_guard<std::mutex> lock(g_uiMx);
+	return g_engineReady ? ma_engine_get_sample_rate(&g_engine) : 0;
+}
+
+bool SoundDecode(const std::vector<uint8_t> &wav, std::vector<float> &out)
+{
+	const unsigned rate = SoundRate();
+	if (!rate || wav.empty()) return false;
+	ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 2, rate);
+	ma_uint64 frames = 0;
+	void *data = nullptr;
+	if (ma_decode_memory(wav.data(), wav.size(), &cfg, &frames, &data) != MA_SUCCESS) return false;
+	const float *samples = static_cast<const float *>(data);
+	out.assign(samples, samples + frames * 2);
+	ma_free(data, nullptr);
 	return true;
 }
+
+void LoopSoundMake(int key, const std::vector<float> &data)
+{
+	if (key >= 0 && key < kLoopSounds) MakeSound(g_loops[key], data, true);
 }
 
-void RainSoundSet(float volume)
+void LoopSoundSet(int key, float volume)
 {
-	static DWORD changed = 0;
+	if (key < 0 || key >= kLoopSounds) return;
+	MadeSound &s = g_loops[key];
 	volume = std::clamp(volume, 0.0f, 1.0f);
+	if (volume == s.volume) return;
 	const DWORD now = GetTickCount();
-	const bool ends = volume == 0 && g_rain.volume > 0;
-	if (volume == g_rain.volume || (!ends && std::fabs(volume - g_rain.volume) < kRainStep) || (!ends && now - changed < kRainEveryMs)) return;
+	const float most = volume > s.volume ? volume : s.volume;
+	if (volume > 0 && (std::fabs(volume - s.volume) < kLoopStep * most || now - s.changed < kLoopEveryMs)) return;
 	std::lock_guard<std::mutex> lock(g_uiMx);
-	if (!g_engineReady || !MakeRain()) return;
-	changed = now;
-	if (volume > 0 && !ma_sound_is_playing(&g_rain.snd)) {
-		ma_sound_set_fade_in_milliseconds(&g_rain.snd, 0, volume, kRainFadeMs);
-		ma_sound_start(&g_rain.snd);
+	if (!s.ready) return;
+	if (!ma_sound_is_playing(&s.snd)) {
+		ma_sound_set_fade_in_milliseconds(&s.snd, 0, volume, kLoopFadeMs);
+		ma_sound_start(&s.snd);
 	}
 	else {
-		ma_sound_set_fade_in_milliseconds(&g_rain.snd, -1, volume, kRainFadeMs);
+		ma_sound_set_fade_in_milliseconds(&s.snd, -1, volume, kLoopFadeMs);
 	}
-	g_rain.volume = volume;
+	s.changed = now;
+	s.volume = volume;
+}
+
+void ShotSoundMake(int key, const std::vector<float> &data)
+{
+	if (key >= 0 && key < kShotSounds) MakeSound(g_shots[key], data, false);
+}
+
+void ShotSoundPlay(int key, float volume, float pitch)
+{
+	if (key < 0 || key >= kShotSounds) return;
+	std::lock_guard<std::mutex> lock(g_uiMx);
+	MadeSound &s = g_shots[key];
+	if (!s.ready) return;
+	ma_sound_stop(&s.snd);
+	ma_sound_seek_to_pcm_frame(&s.snd, 0);
+	ma_sound_set_stop_time_in_milliseconds(&s.snd, ~static_cast<ma_uint64>(0));
+	ma_sound_set_fade_in_milliseconds(&s.snd, 1, 1, 0);
+	ma_sound_set_volume(&s.snd, std::clamp(volume, 0.0f, 1.0f));
+	ma_sound_set_pitch(&s.snd, pitch);
+	ma_sound_start(&s.snd);
+}
+
+void ShotSoundsFade()
+{
+	std::lock_guard<std::mutex> lock(g_uiMx);
+	for (MadeSound &s : g_shots) {
+		if (s.ready && ma_sound_is_playing(&s.snd))
+			ma_sound_set_stop_time_with_fade_in_milliseconds(&s.snd, ma_engine_get_time_in_milliseconds(&g_engine) + kShotFadeMs, kShotFadeMs);
+	}
 }

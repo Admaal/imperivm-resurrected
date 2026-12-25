@@ -26,7 +26,6 @@
 #include "core/guard.h"
 #include "core/log.h"
 #include "core/perfstats.h"
-#include "core/rainsound.h"
 #include "core/sysinfo.h"
 #include "hooks/displaymode.h"
 #include "game/allycolors.h"
@@ -57,8 +56,8 @@
 #include "ui/spectatorpov.h"
 #include "ui/uikit.h"
 #include "hooks/media.h"
-#include "hooks/dmshim.h"
 #include "app/overlay.h"
+#include "app/stormsound.h"
 #include "game/cheats.h"
 #include "game/loadcurtain.h"
 #include "game/mapfog.h"
@@ -500,6 +499,17 @@ bool PlaceImage(Gpu &g, int fw, int fh)
 	return true;
 }
 
+// The lightning on screen. Render thread.
+Lightning g_lightning;
+
+double PreciseMs()
+{
+	LARGE_INTEGER now, freq;
+	QueryPerformanceCounter(&now);
+	QueryPerformanceFrequency(&freq);
+	return 1000.0 * static_cast<double>(now.QuadPart) / static_cast<double>(freq.QuadPart);
+}
+
 void ClearTarget(Gpu &g)
 {
 	const float black[4] = {0, 0, 0, 1};
@@ -546,6 +556,7 @@ bool DrawWorldImage(Gpu &g, int fw, int fh, const WorldFrame &frame, const World
 	t.marginX = static_cast<float>(ImageMargin(g.bbW, fw, t.scale));
 	t.marginY = static_cast<float>(ImageMargin(g.bbH, fh, t.scale));
 	t.brightness = GetConfig().brightness / 100.0f;
+	t.lightning = g_lightning.Step(frame.sky.strike, PreciseMs());
 	float box[4];
 	const bool drawn = WorldGpuDraw(g.dev, g.ctx, t, frame, shown, cam, WorldSelectionBox(box) ? box : nullptr);
 	if (!drawn) g.ctx->OMSetBlendState(nullptr, nullptr, 0xffffffffu);
@@ -805,18 +816,18 @@ bool MakeGpuAgain(Gpu &g, GpuHealth &health, HRESULT shown)
 	return true;
 }
 
-// How loud the rain on screen sounds: nothing without a match, nor while it stands still.
-float RainHeard(const WorldFrame *world)
+// The sky of the match on screen, or null without one or while it stands still: then it is not heard.
+const WorldSky *SkyHeard(const WorldFrame *world)
 {
-	static unsigned tick = 0;
+	static uint32_t clock = 0;
 	static DWORD movedAt = 0;
-	if (!world || world->sky.rain <= 0) return 0;
+	if (!world) return nullptr;
 	const DWORD now = GetTickCount();
-	if (world->clock != tick) {
-		tick = world->clock;
+	if (world->clock != clock) {
+		clock = world->clock;
 		movedAt = now;
 	}
-	return now - movedAt < kStillMs ? RainGain(world->sky.rain, GetConfig().rainVolume) : 0;
+	return now - movedAt < kStillMs ? &world->sky : nullptr;
 }
 
 DWORD WINAPI RenderThread(LPVOID)
@@ -857,7 +868,7 @@ DWORD WINAPI RenderThread(LPVOID)
 	bool gaveUp = false, placed = true;
 	const auto drawPicture = [&](const WorldFrame *world, const WorldCamSample &cam) {
 		placed = PlaceImage(gpu, fw, fh);
-		RainSoundSet(RainHeard(world));
+		StormSoundStep(SkyHeard(world), g_lightning.Thunder(PreciseMs()));
 		if (!world) DrawImage(gpu);
 		else if (DrawWorldImage(gpu, fw, fh, *world, WorldZoomShown(cam, WorldCamNow()), cam)) WorldZoomNoteWorldDrawn();
 	};
@@ -884,7 +895,7 @@ DWORD WINAPI RenderThread(LPVOID)
 			bool newFrame = TakeNewFrame(video, wasVideo, local, fw, fh);
 			wasVideo = video;
 			if (MediaMovieShowing()) {
-				RainSoundSet(0);
+				StormSoundStep(nullptr, {});
 				if (!movieBlack) {
 					// A movie can already be on screen on the first pass, before the target exists.
 					FitBackBuffer(gpu);
@@ -900,7 +911,7 @@ DWORD WINAPI RenderThread(LPVOID)
 			}
 			movieBlack = false;
 			if (!video && LoadCurtainUp()) {
-				RainSoundSet(0);
+				StormSoundStep(nullptr, {});
 				// The land drawn for the match goes to the card as it comes, so it does not pile up.
 				WorldGpuPump(gpu.dev, gpu.ctx);
 				gpu.ctx->Flush();

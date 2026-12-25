@@ -158,8 +158,7 @@ const char *TipOf(const Row &r)
 	case kMasterVolume: return "Turns all the sound of the game up or down at once.";
 	case kMusicVolume: return "The music of the menus and of the games.";
 	case kEffectsVolume: return "Fighting, buildings, steps and the other noises of the game.";
-	case kNatureVolume: return "The wind, the birds, the sea and the other background sounds of the map.";
-	case kRainLevel: return "The rain over the map, while it rains. At 0 it is not heard.";
+	case kNatureVolume: return "The rain, the wind, the thunder, the birds, the sea and the other background sounds of the map.";
 	case kSpeechVolume: return "What the units say when you select them or give them an order.";
 	case kConversationVolume: return "The dialogues of the adventures and the campaigns.";
 	case kMovieVolume: return "The videos of the campaigns.";
@@ -569,7 +568,7 @@ Page InterfacePage(const Values &v)
 	if (LiveMap(v)) {
 		Row day = Combo(v, "Day and night", kDayNight), weather = Combo(v, "Weather", kWeather);
 		day.items = {"Cycle", "Always day", "Always night"};
-		weather.items = {"Automatic", "Clear sky", "Rain", "Snow"};
+		weather.items = {"Automatic", "Clear sky", "Rain", "Snow", "Storm"};
 		map.push_back(day);
 		map.push_back(weather);
 	}
@@ -612,7 +611,7 @@ Page SoundPage(const Values &v)
 	if (nature.value < 1) nature.value = std::max(1, Scroll(v, kEffectsVolume));
 	// The online alerts (chat, invitations, the horn of a match found) sound and are set with the other volumes; the horn goes with them.
 	std::vector<Row> volume = {Slider(v, "General volume", kMasterVolume, 0, 100), ToggleSlider(v, "Music", kMusicOn, kMusicVolume, 1, 100),
-		ToggleSlider(v, "Sound effects", kEffectsOn, kEffectsVolume, 1, 100), nature, Slider(v, "Rain", kRainLevel, 0, 100), ToggleSlider(v, "Unit speech", kSpeechOn, kSpeechVolume, 1, 100),
+		ToggleSlider(v, "Sound effects", kEffectsOn, kEffectsVolume, 1, 100), nature, ToggleSlider(v, "Unit speech", kSpeechOn, kSpeechVolume, 1, 100),
 		ToggleSlider(v, "Conversations", kConversationsOn, kConversationVolume, 1, 100), ToggleSlider(v, "Cutscenes", kMovieOn, kMovieVolume, 0, 100),
 		ToggleSlider(v, "Alerts", kAlerts, kAlertVolume, 1, 100)};
 	if (Check(v, kAlerts)) AddSub(volume, {Toggle(v, "Sound when a match is found", kMatchFoundSound)});
