@@ -77,6 +77,26 @@ void AFreeHandleIsLeftToTheGame()
 	CHECK(g_asked == nullptr);
 }
 
+// The crash of 2026-12-25: a unit chased an enemy that had died and whose handle went to something that is not on the map.
+void ATargetThatIsGoneIsNoTarget()
+{
+	CHECK(TargetUnlessGone(g_settlement, &Exists) == nullptr);
+	CHECK(g_asked == g_settlement);
+}
+
+void ATargetOfTheMapIsKept()
+{
+	CHECK(TargetUnlessGone(g_unit, &Exists) == g_unit);
+	CHECK(TargetUnlessGone(g_unit + 16, &Exists) == g_unit + 16);
+}
+
+void WithoutATargetNothingIsAsked()
+{
+	g_asked = nullptr;
+	CHECK(TargetUnlessGone(nullptr, &Exists) == nullptr);
+	CHECK(g_asked == nullptr);
+}
+
 }
 
 int main()
@@ -88,5 +108,8 @@ int main()
 	AnObjectOfTheMapIsLeftToTheGame();
 	TheOffsetOfTheReferenceIsAdded();
 	AFreeHandleIsLeftToTheGame();
+	ATargetThatIsGoneIsNoTarget();
+	ATargetOfTheMapIsKept();
+	WithoutATargetNothingIsAsked();
 	return test::Summary("scriptobj");
 }

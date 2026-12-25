@@ -252,6 +252,8 @@ inline constexpr uintptr_t kSentryFlagsByte = 0x005d332b;
 inline constexpr uintptr_t kUnitSetPosition = 0x005d39e0;
 inline constexpr uintptr_t kUnitEnterHolder = 0x005d3e10;
 inline constexpr uintptr_t kUnitExitHolder = 0x005d3f20;
+// What Unit.Goto and Unit.GotoAttack towards an object have in common (__cdecl unit, target or null, 10 more): each time the script resumes.
+inline constexpr uintptr_t kUnitGotoObject = 0x005d40c0;
 inline constexpr uintptr_t kGotoLatentSetGoalPoint = 0x005d43a6;
 inline constexpr uintptr_t kClearCurseBless = 0x005d4800;
 // CVXUnit's slot 46 (__thiscall unit, command, whether it replaces the orders before; ret 8): an order a player or the AI gives it.
