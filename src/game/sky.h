@@ -10,7 +10,7 @@
 
 // Config::dayNight and Config::weather.
 enum { kDayCycle = 0, kDayAlways = 1, kNightAlways = 2, kDayNightCount = 3 };
-enum { kWeatherAuto = 0, kWeatherClear = 1, kWeatherRain = 2, kWeatherSnow = 3, kWeatherCount = 4 };
+enum { kWeatherAuto = 0, kWeatherClear = 1, kWeatherRain = 2, kWeatherSnow = 3, kWeatherStorm = 4, kWeatherCount = 5 };
 
 // The game's number for the winter.
 constexpr int kSeasonWinter = 3;
@@ -27,6 +27,10 @@ struct WorldSky {
 	float light[3] = {1, 1, 1};
 	// How much the fires show, how hard it rains and how hard it snows, 0 to 1.
 	float night = 0, rain = 0, snow = 0;
+	// How hard the wind blows, 0 to 1, in gusts.
+	float wind = 0;
+	// The last stroke of lightning, a number of its own for each (game/lightning.h); 0 while there is none.
+	uint32_t strike = 0;
 
 	bool Shades() const { return light[0] < 1 || light[1] < 1 || light[2] < 1 || night > 0; }
 	bool Falls() const { return rain > 0 || snow > 0; }
@@ -35,8 +39,9 @@ struct WorldSky {
 // How bright a light is to the eye, 1 being the day's.
 float SkyBrightness(const WorldSky &sky);
 
-// The sky at `clock` of a match (ms). `season` is the game's number; `seed` (SkySeed) tells the weather of one match from another's.
-WorldSky SkyAt(uint32_t clock, int season, uint32_t seed, int dayNight, int weather);
+// The sky at `clock` of a match (ms). `season` is the game's number; `seed` (SkySeed) tells the weather of one match from another's. With
+// `often` (Config::weatherTest) the automatic weather shows a storm and a snowfall every five minutes, whatever the season, to try them.
+WorldSky SkyAt(uint32_t clock, int season, uint32_t seed, int dayNight, int weather, bool often = false);
 
 // `bounds` are the map's projected ones; `races` the players'.
 uint32_t SkySeed(const int bounds[4], const int *races, int count);

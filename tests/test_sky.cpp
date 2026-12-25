@@ -19,7 +19,7 @@ WorldSky Auto(uint32_t clock, int season = kSpring, uint32_t seed = kSeed) { ret
 
 bool Same(const WorldSky &a, const WorldSky &b)
 {
-	return std::equal(a.light, a.light + 3, b.light) && a.night == b.night && a.rain == b.rain && a.snow == b.snow;
+	return std::equal(a.light, a.light + 3, b.light) && a.night == b.night && a.rain == b.rain && a.snow == b.snow && a.wind == b.wind && a.strike == b.strike;
 }
 
 float Furthest(const WorldSky &a, const WorldSky &b)
@@ -57,15 +57,17 @@ void night_keeps_its_least_light()
 void light_never_jumps()
 {
 	// A tenth of a second of the match apart, over a few days; the change adds up all the same.
-	float most = 0, sum = 0;
+	float most = 0, sum = 0, gust = 0;
 	WorldSky before = Auto(0);
 	for (uint32_t at = 100; at < 3 * kWholeDayMs; at += 100) {
 		const WorldSky now = Auto(at);
 		most = std::max(most, Furthest(before, now));
 		sum += Furthest(before, now);
+		gust = std::max(gust, std::fabs(before.wind - now.wind));
 		before = now;
 	}
 	CHECK(most < 0.01f);
+	CHECK(gust > 0 && gust < 0.02f);
 	CHECK(sum > 3);
 }
 
@@ -121,6 +123,94 @@ void rain_is_the_exception()
 	}
 	CHECK(wet > all / 10 && wet < all / 4);
 	CHECK(shortest != UINT32_MAX && shortest >= 5 * kMinute);
+}
+
+void trying_shows_both_soon()
+{
+	for (int season : {kSpring, kAutumn, kSeasonWinter}) {
+		for (uint32_t from : {0u, 7 * kMinute, 40 * kMinute}) {
+			int rains = 0, snows = 0, strikes = 0, dry = 0;
+			uint32_t last = 0;
+			for (uint32_t at = from; at < from + 5 * kMinute; at += 500) {
+				const WorldSky sky = SkyAt(at, season, kSeed, kDayCycle, kWeatherAuto, true);
+				rains += sky.rain > 0.9f;
+				snows += sky.snow > 0.9f;
+				dry += !sky.Falls();
+				strikes += sky.strike && sky.strike != last;
+				if (sky.strike) last = sky.strike;
+				CHECK(!(sky.rain > 0 && sky.snow > 0));
+			}
+			CHECK(rains > 80 && snows > 80 && dry > 80);
+			CHECK(strikes >= 3);
+		}
+	}
+	// It is only for the automatic one.
+	CHECK(!SkyAt(80000, kSpring, kSeed, kDayCycle, kWeatherClear, true).Falls());
+}
+
+void only_storms_strike()
+{
+	int showers = 0, storms = 0;
+	bool dry = false;
+	for (uint32_t seed = 0; seed < 60; seed++) {
+		float before = 0;
+		bool struck = false;
+		for (uint32_t at = 0; at < 120 * kMinute; at += 1000) {
+			const WorldSky sky = Auto(at, kSpring, seed);
+			struck = struck || (sky.strike && sky.rain > 0);
+			if (before > 0 && sky.rain == 0) {
+				showers++;
+				storms += struck;
+				struck = false;
+			}
+			// The last stroke of a storm may be told for a while after it.
+			dry = dry || (sky.strike && sky.rain == 0 && Auto(at > 30000 ? at - 30000 : 0, kSpring, seed).rain == 0);
+			before = sky.rain;
+		}
+		for (uint32_t at = 0; at < 60 * kMinute; at += 3000) dry = dry || Auto(at, kSeasonWinter, seed).strike;
+	}
+	CHECK(!dry);
+	CHECK(showers > 50 && storms > showers / 6 && storms < showers / 2);
+	bool still = true;
+	int strikes = 0;
+	uint32_t last = 0;
+	for (uint32_t at = 0; at < 10 * kMinute; at += 250) {
+		still = still && !SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherRain).strike && !SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherSnow).strike;
+		const WorldSky storm = SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherStorm);
+		CHECK(storm.rain == 1 && storm.snow == 0);
+		strikes += storm.strike && storm.strike != last;
+		if (storm.strike) last = storm.strike;
+	}
+	CHECK(still);
+	CHECK(strikes > 20 && strikes < 100);
+}
+
+void wind_comes_with_the_weather()
+{
+	double storm = 0, rain = 0, snow = 0;
+	float least = 1, most = 0;
+	int n = 0;
+	for (uint32_t at = 0; at < 20 * kMinute; at += 500, n++) {
+		const float s = SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherStorm).wind;
+		storm += s;
+		least = std::min(least, s);
+		most = std::max(most, s);
+		rain += SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherRain).wind;
+		snow += SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherSnow).wind;
+		CHECK(SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherClear).wind == 0);
+	}
+	CHECK(storm / n > 0.5 && snow / n > 0.3 && rain / n > 0.05 && rain < snow);
+	// In gusts.
+	CHECK(least > 0.2f && most <= 1 && most - least > 0.25f);
+	// Now and then with a dry sky too, but most of the time there is none.
+	int dry = 0, blows = 0;
+	for (uint32_t at = 0; at < 600 * kMinute; at += 5000) {
+		const WorldSky sky = Auto(at);
+		if (sky.Falls()) continue;
+		dry++;
+		blows += sky.wind > 0;
+	}
+	CHECK(blows > dry / 20 && blows < dry / 2);
 }
 
 void starts_clear()
@@ -186,6 +276,9 @@ int main()
 	same_clock_same_sky();
 	winter_snows_the_rest_rains();
 	rain_is_the_exception();
+	trying_shows_both_soon();
+	only_storms_strike();
+	wind_comes_with_the_weather();
 	starts_clear();
 	weather_fades();
 	settings_win();
