@@ -101,11 +101,11 @@ const ptrdiff_t kVisLayerZ = 0x1e0, kVisRingZ = 0x5e4, kZEntrySize = 0x20;
 // What UpdateVisual (slot 23) of these classes reads to move a layer, hide the visual or hold it at a frame:
 // CVXGate: how far its leaf (layer 2) is up. CVXArrowShot: whether it is drawn and the height it aims at (-1 none).
 // CVXCatapultShot: its height, a parabola (a float each: a, b, c and the time). CVXFeedback: the offset of all its layers.
-// CVXFireSmoke: how strong it is and what it burns on, whose main smoke (+0x2c) hides while weak. CVXFlyingUnit: flags (0x400000 in the
+// CVXFireSmoke: how strong it is and what it is of, that has a fire (+0x28) and its smoke (+0x2c), which hides while weak. CVXFlyingUnit: flags (0x400000 in the
 // air) and the heights it goes between. CVXCatapult: the frame it is built up to. CVXShip: whether it is being built, its direction, frame.
 const int kSlotUpdateVisual = 23, kSlotCreateVisual = 10;
 const ptrdiff_t kGateUp = 0x20c, kArrowDrawn = 0x84, kArrowAim = 0x8c, kShotCurve = 0x70, kShotTime = 0x80, kFeedbackShift = 0x74, kFeedbackFollows = 0x70;
-const ptrdiff_t kSmokeStrength = 0x70, kSmokeOf = 0x7c, kSmokeMain = 0x2c, kUnitState = 0x194, kFlyFrom = 0x1cc, kFlyTo = 0x1d0;
+const ptrdiff_t kSmokeStrength = 0x70, kSmokeOf = 0x7c, kSmokeFire = 0x28, kSmokeMain = 0x2c, kUnitState = 0x194, kFlyFrom = 0x1cc, kFlyTo = 0x1d0;
 const ptrdiff_t kCatapultFrame = 0x20c, kShipBuilt = 0x1d0, kShipDir = 0x1d4, kShipFrame = 0x230;
 const unsigned kFlagFrozen = 0x2000000, kStateInAir = 0x400000;
 // A unit the strategic map left out.
@@ -257,8 +257,8 @@ struct Frame {
 	unsigned shifted = 0;
 	int shiftX = 0, shiftY = 0;
 	bool aloft = false, hidden = false;
-	// How strong the smoke of a damaged building is here.
-	int smoke = 0;
+	// How strong the fire of a building that is hit is here.
+	int blaze = 0;
 	int opacity = 100;
 	unsigned tinted = 0xffffffffu;
 	WorldTint tint;
@@ -791,8 +791,9 @@ void OwnShift(char *map, char *obj, uintptr_t update, int wx, int wy, Frame &f)
 		break;
 	case addr::kFireSmokeUpdateVisual: {
 		const char *of = Field<const char *>(obj, kSmokeOf);
-		f.smoke = Field<int>(obj, kSmokeStrength);
-		f.hidden = of && Field<const char *>(of, kSmokeMain) == obj && f.smoke < 7;
+		const int strength = Field<int>(obj, kSmokeStrength);
+		f.blaze = of && Field<const char *>(of, kSmokeFire) == obj ? strength : 0;
+		f.hidden = of && Field<const char *>(of, kSmokeMain) == obj && strength < 7;
 		break;
 	}
 	case addr::kFlyingUnitUpdateVisual: {
@@ -2515,16 +2516,16 @@ template <class Push> void LightWindows(const NightHouse &house, int px, int py,
 	}
 }
 
-std::vector<SmokeSpot> g_smokes;
+std::vector<SmokeSpot> g_blazes;
 
-// How the damaged buildings burn, now and then, in the log.
+// How the buildings burn, now and then, in the log.
 void NoteFires()
 {
 	static DWORD said = 0;
-	if (g_smokes.empty() || GetTickCount() - said < 10000) return;
+	if (g_blazes.empty() || GetTickCount() - said < 10000) return;
 	said = GetTickCount();
-	const auto most = std::max_element(g_smokes.begin(), g_smokes.end(), [](const SmokeSpot &a, const SmokeSpot &b) { return a.strength < b.strength; });
-	LogD("game", "zoom: %zu points of damaged buildings smoke, the strongest %d of %d", g_smokes.size(), most->strength, kSmokeStrongest);
+	const auto most = std::max_element(g_blazes.begin(), g_blazes.end(), [](const SmokeSpot &a, const SmokeSpot &b) { return a.strength < b.strength; });
+	LogD("game", "zoom: buildings burn at %zu points, the hardest %d of %d", g_blazes.size(), most->strength, kSmokeStrongest);
 }
 }
 
@@ -2672,7 +2673,7 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 		}
 	});
 	const bool burning = GetConfig().burningBuildings;
-	g_smokes.clear();
+	g_blazes.clear();
 	Layer laterRoom[kMaxLayers];
 	std::vector<Layer> &laterLayers = g_parts[parts].layers;
 	const auto push = [&](uint64_t key, const WorldSprite &s) {
@@ -2695,6 +2696,11 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 		if (!layers) layers = g_parts[l.part].layers.data() + l.first;
 		const int n = l.layers;
 		if (o.checked) Check(o);
+		// The fire of a building is drawn by the mod instead of its picture. At some points the game has smoke in its place, and there it stays.
+		if (burning && f.blaze > 0 && ClassOf(o.cls).fire != Fire::kNone && Explored(c, o.wx, o.wy) > 0) {
+			g_blazes.push_back({static_cast<float>(f.px), static_cast<float>(f.py), f.blaze, static_cast<uint32_t>(o.wx) * 2654435761u ^ static_cast<uint32_t>(o.wy) * 40503u});
+			continue;
+		}
 		AskEntity(f.entity);
 		// The layers now; when one is not on the card yet, those of the last time all were.
 		const size_t first = g_items.size();
@@ -2793,8 +2799,6 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 			g_items.resize(first);
 			continue;
 		}
-		if (f.smoke > 0 && burning && Explored(c, o.wx, o.wy) > 0)
-			g_smokes.push_back({static_cast<float>(f.px), static_cast<float>(f.py), f.smoke, static_cast<uint32_t>(o.wx) * 2654435761u ^ static_cast<uint32_t>(o.wy) * 40503u});
 		if (const Fire fire = ClassOf(o.cls).fire; fire != Fire::kNone && Explored(c, o.wx, o.wy) > 0) {
 			FireSpot spot;
 			spot.fire = fire;
@@ -2820,7 +2824,7 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 		}
 	}
 	NoteFires();
-	AddBlazes(g_smokes, scene->blazes, scene->blazeLights);
+	AddBlazes(g_blazes, scene->blazes, scene->blazeLights);
 	g_report.missing += static_cast<size_t>(scene->missing);
 	const size_t decorMissingBefore = g_report.decorMissing;
 	const int64_t placedAt = Now();

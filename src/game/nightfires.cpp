@@ -22,8 +22,6 @@ const uint32_t kTorchColor = 0xc82484ff, kHearthColor = 0xe02484ff, kBlazeColor 
 const float kTorchReach = 150, kCampFlame = 30;
 // A torch is this many flames tall (shaders/light.hlsl). One on the ground is this far out of the wall; one on the wall hangs as high again.
 const float kTorchTall = 1.4f, kTorchOut = 38, kTorchBefore = 10;
-// The least strength of its smoke with which a building burns.
-const int kBurnsFrom = 18;
 // The tallest of its flames, and how far past the edge of the screen a fire is still heard, in projected pixels.
 const float kTallest = 70, kHeardPast = 500;
 // The game's buildings are seen from a corner: their front walls go up this much for each pixel to the side.
@@ -89,7 +87,7 @@ void AddNightFires(const FireSpot &s, std::vector<WorldLight> &out)
 
 void AddBlazes(std::vector<SmokeSpot> &spots, std::vector<WorldBlaze> &out, std::vector<WorldLight> &lights)
 {
-	spots.erase(std::remove_if(spots.begin(), spots.end(), [](const SmokeSpot &s) { return s.strength < kBurnsFrom; }), spots.end());
+	spots.erase(std::remove_if(spots.begin(), spots.end(), [](const SmokeSpot &s) { return s.strength <= 0; }), spots.end());
 	const size_t room = kMostBlazes - std::min(out.size(), kMostBlazes);
 	if (spots.size() > room) {
 		std::nth_element(spots.begin(), spots.begin() + static_cast<ptrdiff_t>(room), spots.end(),
@@ -97,7 +95,7 @@ void AddBlazes(std::vector<SmokeSpot> &spots, std::vector<WorldBlaze> &out, std:
 		spots.resize(room);
 	}
 	for (const SmokeSpot &s : spots) {
-		const float hard = static_cast<float>(std::min(s.strength, kSmokeStrongest) - kBurnsFrom) / static_cast<float>(kSmokeStrongest - kBurnsFrom);
+		const float hard = std::pow(static_cast<float>(std::min(s.strength, kSmokeStrongest)) / kSmokeStrongest, 0.75f);
 		const float phase = PhaseOf(s.dice, 2);
 		out.push_back({s.x, s.y, kTallest * (0.3f + 0.7f * hard), 0.35f + 0.65f * hard, phase});
 		const uint32_t strong = static_cast<uint32_t>(170 + 85 * hard);

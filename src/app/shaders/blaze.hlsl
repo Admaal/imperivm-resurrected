@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 THIONG
 // Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
-// The fires of the damaged buildings (WorldBlaze), kPieces instances each, premultiplied: with look.z 0 the puffs of their smoke, that are born at the foot,
+// The fires of the buildings that are hit (WorldBlaze), kPieces instances each, premultiplied: with look.z 0 the puffs of their smoke, that are born at the foot,
 // go up as the wind lets them and are born again; with 1 the flames of each, all one piece, and its sparks.
 // cam, ndc: as for the sprites; look.x: the brightness; look.y: the seconds; look.w: how hard it blows; hour: what the light leaves of each colour.
 // Turbulence and plain noise of kNoiseCells cells a side, that repeats (MakeNoise of worldgpu.cpp).

@@ -95,27 +95,31 @@ float4 Shape(VOut i) {
 		float3 pale = float3(18, 30, 31) / 31.0, mid = float3(2, 26, 28) / 31.0, dark = float3(0, 3, 23) / 31.0;
 		return float4(x == 2 ? float3(0, 0, 0) : top ? (x == 0 ? mid : dark) : (x == 0 ? pale : mid), 1);
 	}
-	if (i.look.x == 9) {
-		// kWindowGlow and kWindowUpright of game/worldobjects.h.
-		float lean = ((int)i.cell.x - 1000) / 100.0;
-		float2 half2 = i.size * 0.5 - 7;
-		half2.y -= abs(lean) * half2.x;
-		float2 q = i.at - i.size * 0.5;
-		q.y -= clamp(q.x, -half2.x, half2.x) * lean;
-		float2 d = abs(q) - half2;
-		float inside = saturate(0.5 - max(d.x, d.y) * min(cam.w, 1.5));
-		float glow = saturate(1 - length(max(d, 0)) / 7);
-		// Brightest low in the middle, where the lamp is.
-		float lamp = saturate(1.15 - length((q - float2(0, half2.y * 0.35)) / (half2 * 1.5)));
-		float3 c = i.color.rgb * (0.62 + 0.38 * lamp) + float3(0, 0.1, 0.09) * lamp * lamp;
-		return float4(c * inside + i.color.rgb * float3(0.42, 0.3, 0.2) * glow * glow * (1 - inside), inside * 0.92);
-	}
 	return float4(i.color.rgb, 1) * i.color.a;
+}
+// Apart from the other shapes, which every picture works out for their derivatives: this one would cost it more than all the rest.
+float4 Window(VOut i) {
+	// kWindowGlow and kWindowUpright of game/worldobjects.h.
+	float lean = ((int)i.cell.x - 1000) / 100.0;
+	float2 half2 = i.size * 0.5 - 7;
+	half2.y -= abs(lean) * half2.x;
+	float2 q = i.at - i.size * 0.5;
+	q.y -= clamp(q.x, -half2.x, half2.x) * lean;
+	float2 d = abs(q) - half2;
+	float inside = saturate(0.5 - max(d.x, d.y) * min(cam.w, 1.5));
+	float glow = saturate(1 - length(max(d, 0)) / 7);
+	// Brightest low in the middle, where the lamp is.
+	float lamp = saturate(1.15 - length((q - float2(0, half2.y * 0.35)) / (half2 * 1.5)));
+	float3 c = i.color.rgb * (0.62 + 0.38 * lamp) + float3(0, 0.1, 0.09) * lamp * lamp;
+	return float4(c * inside + i.color.rgb * float3(0.42, 0.3, 0.2) * glow * glow * (1 - inside), inside * 0.92);
 }
 float4 PS(VOut i) : SV_Target {
 	float4 shape = Shape(i);
 	float4 c = 0;
-	[branch] if (i.look.x >= 6) {
+	[branch] if (i.look.x == 9) {
+		c = Window(i);
+	}
+	else [branch] if (i.look.x >= 6) {
 		c = shape;
 	}
 	else [branch] if (look.y > 0) {

@@ -157,7 +157,7 @@ struct Resources {
 	int lightW = 0, lightH = 0;
 	ID3D11Buffer *lights = nullptr;
 	UINT lightRoom = 0, lightCount = 0;
-	// The fires of the damaged buildings and their light.
+	// The fires of the buildings that are hit and their light.
 	ID3D11Buffer *blazes = nullptr, *blazeLights = nullptr;
 	ID3D11ShaderResourceView *noiseSrv = nullptr;
 	UINT blazeRoom = 0, blazeCount = 0, blazeLightRoom = 0, blazeLightCount = 0;
@@ -1319,7 +1319,7 @@ void DrawFires(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCam
 // How much of the weather is seen from this far.
 float WeatherSeen(const WorldCamSample &cam) { return 1 - ShownAt(cam.Far(), kWeatherWholeZ, kWeatherFromZ); }
 
-// The fires of the damaged buildings over the world: their smoke and, before it, their flames.
+// The fires of the buildings that are hit over the world: their smoke and, before it, their flames.
 void DrawBlazes(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const WorldSky &sky, float seconds)
 {
 	if (!g.blazeCount) return;

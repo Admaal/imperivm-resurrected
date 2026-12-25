@@ -42,9 +42,9 @@ struct FireSpot {
 // Adds its lights, while there is room for them.
 void AddNightFires(const FireSpot &spot, std::vector<WorldLight> &out);
 
-// A damaged building smokes in the game at some points of its roof, each as strong as the damage there, 1 to kSmokeStrongest (CVXFireSmoke). There it burns
-// too, by day and by night: one of those points in projected pixels, with a number of its own.
-constexpr int kSmokeStrongest = 95;
+// Where a building is hit the game lights a fire (CVXFireSmoke): each blow feeds it, up to kSmokeStanding while the building stands and to kSmokeStrongest at
+// most, and it dies out by itself in some seconds. Here it is drawn anew, by day and by night: one of them in projected pixels, with a number of its own.
+constexpr int kSmokeStanding = 60, kSmokeStrongest = 95;
 struct SmokeSpot {
 	float x = 0, y = 0;
 	int strength = 0;

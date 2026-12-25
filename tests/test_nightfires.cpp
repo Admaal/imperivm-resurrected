@@ -123,10 +123,11 @@ Burning Burn(std::vector<SmokeSpot> spots)
 
 void damage_feeds_the_fire()
 {
-	// A scratch only smokes, as in the game.
-	CHECK(Burn({{10, 20, 1, 5}, {10, 20, 12, 5}}).blazes.empty());
+	// Out, there is none; from the first blow there is a small one, as in the game.
+	CHECK(Burn({{10, 20, 0, 5}, {10, 20, -3, 5}}).blazes.empty());
+	CHECK(Burn({{10, 20, 1, 5}}).blazes.size() == 1 && Burn({{10, 20, 1, 5}}).blazes[0].tall < 30);
 	float tall = 0, smoke = 0, reach = 0;
-	for (int strength : {25, 45, 70, kSmokeStrongest}) {
+	for (int strength : {5, 25, kSmokeStanding, kSmokeStrongest}) {
 		const Burning b = Burn({{10, 20, strength, 5}});
 		CHECK(b.blazes.size() == 1 && b.lights.size() == 1);
 		if (b.blazes.size() != 1 || b.lights.size() != 1) continue;
@@ -138,6 +139,8 @@ void damage_feeds_the_fire()
 		reach = b.lights[0].reach;
 	}
 	CHECK(tall > 30 && tall < 80);
+	// One that stands is as good as in flames.
+	CHECK(Burn({{0, 0, kSmokeStanding, 1}}).blazes[0].tall > tall * 0.75f);
 	// What the game may say past its own most is its most.
 	CHECK(Burn({{0, 0, 4000, 1}}).blazes.size() == 1 && Burn({{0, 0, 4000, 1}}).blazes[0].tall == tall);
 }

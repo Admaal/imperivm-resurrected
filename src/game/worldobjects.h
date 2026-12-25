@@ -121,7 +121,7 @@ struct WorldScene {
 	std::vector<WorldViewer> viewers;
 	// The fires of the night: only of what is drawn, on land the player has explored, so a light never tells what is not seen.
 	std::vector<WorldLight> lights;
-	// The fires of the damaged buildings, by day too, and the light of each.
+	// The fires of the buildings that are hit, by day too, and the light of each.
 	std::vector<WorldBlaze> blazes;
 	std::vector<WorldLight> blazeLights;
 	std::vector<WorldIcon> icons;

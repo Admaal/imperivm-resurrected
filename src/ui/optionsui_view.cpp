@@ -192,7 +192,7 @@ const char *TipOf(const Row &r)
 	case kDayNight: return "The hour the map is drawn in. With the cycle a day lasts 16 minutes of the match, 4 of them of night, with lit windows and crickets. It is only how it looks: the units see as far by night.";
 	case kWeatherEffects: return "Rain, snow, wind and lightning over the map, with their sounds. They change nothing of the match, and are not drawn on the whole map.";
 	case kWeather: return "On automatic it comes and goes: snow in winter and over the land with snow, and rain over the rest.";
-	case kBurningBuildings: return "The buildings with damage are in flames, higher the more they have, and light what is around by night. It is only how it looks.";
+	case kBurningBuildings: return "The buildings that are hit burn with high flames, that light what is around by night. They go out by themselves a while after the last blow. It is only how it looks.";
 	case kWeatherVolume: return "The rain, the wind, the thunder, the burning buildings and the crickets. At 0 they are not heard.";
 	case kUnitRoutes: return "What shows of the way the units you have selected will take: all of it, only where they are going, or nothing.";
 	case kModVersion: return "The version of Imperivm Resurrected you have installed.";
