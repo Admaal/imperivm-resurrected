@@ -11,10 +11,12 @@
 namespace {
 const float kTwoPi = 6.2831853f;
 // How long the end of the loop takes to become its beginning.
-const float kSeamSeconds = 0.5f;
-// The near drops of a second in each speaker.
-const int kDropsASecond = 170;
-const float kLoudness = 0.17f;
+const float kSeamSeconds = 1;
+// What is heard of the far drops: little over the first and under the second, in Hz, so it neither hisses nor rumbles.
+const float kSharpest = 2700, kDeepest = 260;
+// The near drops of a second in each speaker, and how loud the loudest are against the far ones.
+const float kDropsASecond = 60, kDropsLoud = 0.45f;
+const float kLoudness = 0.1f;
 
 struct Dice {
 	uint32_t state;
@@ -36,39 +38,61 @@ struct Low {
 	float Take(float v) { return was += keep * (v - was); }
 };
 
-// One speaker's far drops: noise without its deepest nor its sharpest part, and a little of the murmur of the water that runs.
-std::vector<float> Hiss(unsigned rate, size_t count, Dice &dice)
+// Pink noise out of white (Paul Kellet's filter): softer the higher it is, as the rain is from afar.
+struct Pink {
+	float a = 0, b = 0, c = 0;
+	float Take(float white)
+	{
+		a = 0.99765f * a + white * 0.0990460f;
+		b = 0.96300f * b + white * 0.2965164f;
+		c = 0.57000f * c + white * 1.0526913f;
+		return a + b + c + white * 0.1848f;
+	}
+};
+
+// One speaker's far drops, as loud as 1 on average.
+std::vector<float> Murmur(unsigned rate, size_t count, Dice &dice)
 {
 	const size_t seam = std::min(static_cast<size_t>(static_cast<float>(rate) * kSeamSeconds), count);
 	std::vector<float> noise(count + seam);
-	Low sharp(7000, rate), sharper(9000, rate), deep(650, rate), murmur(420, rate), rumble(110, rate);
+	Pink pink;
+	Low first(kSharpest, rate), second(kSharpest, rate), third(kSharpest * 1.6f, rate), deep(kDeepest, rate);
 	// The filters settle first.
-	for (int i = -static_cast<int>(rate / 10); i < static_cast<int>(noise.size()); i++) {
-		const float white = dice.Next();
-		const float soft = sharper.Take(sharp.Take(white)), body = soft - deep.Take(soft);
-		const float low = murmur.Take(white), run = low - rumble.Take(low);
-		if (i >= 0) noise[static_cast<size_t>(i)] = body + 0.9f * run;
+	for (int i = -static_cast<int>(rate); i < static_cast<int>(noise.size()); i++) {
+		const float soft = third.Take(second.Take(first.Take(pink.Take(dice.Next())))), body = soft - deep.Take(soft);
+		if (i >= 0) noise[static_cast<size_t>(i)] = body;
 	}
 	std::vector<float> out(noise.begin(), noise.begin() + static_cast<ptrdiff_t>(count));
 	for (size_t i = 0; i < seam; i++) {
 		const float t = static_cast<float>(i) / static_cast<float>(seam) * kTwoPi / 4;
 		out[i] = noise[i] * std::sin(t) + noise[count + i] * std::cos(t);
 	}
+	double sum = 0;
+	for (float v : out) sum += static_cast<double>(v) * v;
+	const float gain = 1 / std::max(static_cast<float>(std::sqrt(sum / static_cast<double>(count))), 1e-6f);
+	for (float &v : out) v *= gain;
 	return out;
 }
 
-// The near drops: short taps, each of its own pitch, that go on at the beginning when they come at the end.
-void AddTaps(std::vector<float> &out, unsigned rate, float seconds, Dice &dice)
+// The near drops: short soft pats that go on at the beginning when they come at the end.
+void AddPats(std::vector<float> &out, unsigned rate, float seconds, Dice &dice)
 {
+	std::vector<float> pats(out.size());
 	const int drops = static_cast<int>(kDropsASecond * seconds);
 	for (int n = 0; n < drops; n++) {
 		const size_t at = std::min(static_cast<size_t>(dice.Part() * static_cast<float>(out.size())), out.size() - 1);
-		const float loud = 0.05f + 0.5f * std::pow(dice.Part(), 5.0f), pitch = 1400 + 3600 * dice.Part(), fades = 260 + 500 * dice.Part();
-		const size_t lasts = static_cast<size_t>(static_cast<float>(rate) * 0.014f);
-		for (size_t i = 0; i < lasts; i++) {
+		const float loud = kDropsLoud * (0.3f + 0.7f * dice.Part());
+		for (size_t i = 0; i < rate / 40; i++) {
 			const float t = static_cast<float>(i) / static_cast<float>(rate);
-			const float rise = std::min(t * 2500, 1.0f);
-			out[(at + i) % out.size()] += loud * rise * std::exp(-t * fades) * (0.6f * std::sin(kTwoPi * pitch * t) + 0.4f * dice.Next());
+			pats[(at + i) % pats.size()] += 3 * loud * std::min(t * 500, 1.0f) * std::exp(-t * 170) * dice.Next();
+		}
+	}
+	// Twice round, so the filters are at the beginning as the end left them.
+	Low first(kSharpest * 1.3f, rate), second(kSharpest * 1.3f, rate);
+	for (int round = 0; round < 2; round++) {
+		for (size_t i = 0; i < pats.size(); i++) {
+			const float soft = second.Take(first.Take(pats[i]));
+			if (round) out[i] += soft;
 		}
 	}
 }
@@ -81,13 +105,9 @@ std::vector<float> RainLoop(unsigned rate, float seconds)
 	std::vector<float> loop(count * 2);
 	for (size_t side = 0; side < 2; side++) {
 		Dice dice = {0x9e3779b9u + static_cast<uint32_t>(side) * 0x51ed27u};
-		std::vector<float> one = Hiss(rate, count, dice);
-		AddTaps(one, rate, seconds, dice);
-		double sum = 0;
-		for (float v : one) sum += static_cast<double>(v) * v;
-		const float gain = kLoudness / std::max(static_cast<float>(std::sqrt(sum / static_cast<double>(count))), 1e-6f);
-		// The loudest taps are rounded and not cut.
-		for (size_t i = 0; i < count; i++) loop[i * 2 + side] = std::tanh(one[i] * gain);
+		std::vector<float> one = Murmur(rate, count, dice);
+		AddPats(one, rate, seconds, dice);
+		for (size_t i = 0; i < count; i++) loop[i * 2 + side] = std::tanh(one[i] * kLoudness);
 	}
 	return loop;
 }

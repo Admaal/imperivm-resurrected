@@ -848,7 +848,7 @@ struct RainSound {
 	float volume = 0;
 };
 RainSound g_rain;
-const float kRainLoopSeconds = 9;
+const float kRainLoopSeconds = 12;
 const ma_uint64 kRainFadeMs = 900;
 // A change smaller than this waits for the next one, and so does one less than this many ms after the last: each starts a fade of its own.
 const float kRainStep = 0.02f;

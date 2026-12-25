@@ -33,7 +33,21 @@ void it_is_heard_and_never_clips()
 	float most = 0;
 	for (float v : Loop()) most = std::max(most, std::fabs(v));
 	CHECK(most > 0.2f && most <= 1);
-	CHECK(Loudness(0, Loop().size()) > 0.08f);
+	CHECK(Loudness(0, Loop().size()) > 0.06f);
+}
+
+void it_is_soft()
+{
+	// What changes from one sample to the next is the hiss, and what stands far over the rest the taps: a player found both annoying.
+	double all = 0, hiss = 0;
+	float most = 0;
+	for (size_t i = 2; i < Loop().size(); i++) {
+		all += static_cast<double>(Loop()[i]) * Loop()[i];
+		hiss += static_cast<double>(Loop()[i] - Loop()[i - 2]) * (Loop()[i] - Loop()[i - 2]);
+		most = std::max(most, std::fabs(Loop()[i]));
+	}
+	CHECK(all > 0 && std::sqrt(hiss / all) < 0.25);
+	CHECK(most < 6 * Loudness(0, Loop().size()));
 }
 
 void it_is_even()
@@ -86,6 +100,7 @@ int main()
 {
 	it_is_as_long_as_asked_in_two_channels();
 	it_is_heard_and_never_clips();
+	it_is_soft();
 	it_is_even();
 	its_end_leads_to_its_beginning();
 	each_ear_hears_its_own_drops();
