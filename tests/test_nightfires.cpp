@@ -109,6 +109,50 @@ void there_are_never_too_many()
 	for (int i = 0; i < 2000; i++) AddNightFires(Spot(Fire::kTown), out);
 	CHECK(out.size() == kMostLights);
 }
+
+struct Burning {
+	std::vector<WorldBlaze> blazes;
+	std::vector<WorldLight> lights;
+};
+Burning Burn(std::vector<SmokeSpot> spots)
+{
+	Burning b;
+	AddBlazes(spots, b.blazes, b.lights);
+	return b;
+}
+
+void damage_feeds_the_fire()
+{
+	// A scratch only smokes, as in the game.
+	CHECK(Burn({{10, 20, 1, 5}, {10, 20, 12, 5}}).blazes.empty());
+	float tall = 0, smoke = 0, reach = 0;
+	for (int strength : {25, 45, 70, kSmokeStrongest}) {
+		const Burning b = Burn({{10, 20, strength, 5}});
+		CHECK(b.blazes.size() == 1 && b.lights.size() == 1);
+		if (b.blazes.size() != 1 || b.lights.size() != 1) continue;
+		CHECK(b.blazes[0].x == 10 && b.blazes[0].y == 20 && b.blazes[0].phase >= 0 && b.blazes[0].phase <= 1);
+		CHECK(b.blazes[0].tall > tall && b.blazes[0].smoke > smoke && b.blazes[0].smoke <= 1 && b.lights[0].reach > reach);
+		CHECK(b.lights[0].flame == 0);
+		tall = b.blazes[0].tall;
+		smoke = b.blazes[0].smoke;
+		reach = b.lights[0].reach;
+	}
+	CHECK(tall > 30 && tall < 80);
+	// What the game may say past its own most is its most.
+	CHECK(Burn({{0, 0, 4000, 1}}).blazes.size() == 1 && Burn({{0, 0, 4000, 1}}).blazes[0].tall == tall);
+}
+
+void the_worst_fires_stay()
+{
+	std::vector<SmokeSpot> spots;
+	for (int i = 0; i < 1000; i++) spots.push_back({static_cast<float>(i), 0, 20 + i * 7 % 70, static_cast<uint32_t>(i)});
+	const Burning b = Burn(spots);
+	CHECK(b.blazes.size() == kMostBlazes && b.lights.size() == kMostBlazes);
+	// A hundred of each strength from 20 to 83, by sevens: the two strongest go in whole, and the third in part.
+	const Burning third = Burn({{0, 0, 69, 1}});
+	const float least = third.blazes.empty() ? 1e9f : third.blazes[0].tall;
+	for (const WorldBlaze &w : b.blazes) CHECK(w.tall >= least);
+}
 }
 
 int main()
@@ -120,5 +164,7 @@ int main()
 	gates_have_one_at_each_side_whichever_way_they_look();
 	a_hero_walks_with_the_same_light();
 	there_are_never_too_many();
+	damage_feeds_the_fire();
+	the_worst_fires_stay();
 	return test::Summary("nightfires");
 }

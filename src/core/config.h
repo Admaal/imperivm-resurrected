@@ -101,6 +101,8 @@ struct Config {
 	int dayNight = 0, weather = 0;
 	// [Map] WeatherEffects: there is rain, snow, wind and lightning at all, seen or heard.
 	bool weatherEffects = true;
+	// [Map] BurningBuildings: the damaged buildings are in flames (game/nightfires.h).
+	bool burningBuildings = true;
 	// [Map] WeatherTest: the automatic weather shows all it has every few minutes, to try it. Only in the file: it is not in Options.
 	bool weatherTest = false;
 

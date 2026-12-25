@@ -20,6 +20,7 @@
 #include "addr/script.h"
 #include "addr/state.h"
 #include "addr/world.h"
+#include "core/config.h"
 #include "core/crashlog.h"
 #include "core/hull.h"
 #include "core/log.h"
@@ -255,6 +256,8 @@ struct Frame {
 	unsigned shifted = 0;
 	int shiftX = 0, shiftY = 0;
 	bool aloft = false, hidden = false;
+	// How strong the smoke of a damaged building is here.
+	int smoke = 0;
 	int opacity = 100;
 	unsigned tinted = 0xffffffffu;
 	WorldTint tint;
@@ -776,7 +779,8 @@ void OwnShift(char *map, char *obj, uintptr_t update, int wx, int wy, Frame &f)
 		break;
 	case addr::kFireSmokeUpdateVisual: {
 		const char *of = Field<const char *>(obj, kSmokeOf);
-		f.hidden = of && Field<const char *>(of, kSmokeMain) == obj && Field<int>(obj, kSmokeStrength) < 7;
+		f.smoke = Field<int>(obj, kSmokeStrength);
+		f.hidden = of && Field<const char *>(of, kSmokeMain) == obj && f.smoke < 7;
 		break;
 	}
 	case addr::kFlyingUnitUpdateVisual: {
@@ -2465,6 +2469,20 @@ char *WorldObjectsPick(float x, float y, float z)
 	return i < 0 ? nullptr : g_objs[g_picked[i].object]->ptr;
 }
 
+namespace {
+std::vector<SmokeSpot> g_smokes;
+
+// How the damaged buildings burn, now and then, in the log.
+void NoteFires()
+{
+	static DWORD said = 0;
+	if (g_smokes.empty() || GetTickCount() - said < 10000) return;
+	said = GetTickCount();
+	const auto most = std::max_element(g_smokes.begin(), g_smokes.end(), [](const SmokeSpot &a, const SmokeSpot &b) { return a.strength < b.strength; });
+	LogD("game", "zoom: %zu points of damaged buildings smoke, the strongest %d of %d", g_smokes.size(), most->strength, kSmokeStrongest);
+}
+}
+
 std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool owned, bool minimap)
 {
 	const int64_t t0 = Now();
@@ -2608,6 +2626,8 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 			look(*g_objs[k], known != g_classKinds.end() ? &known->second : nullptr, room, g_parts[i].layers, g_looked[k], false);
 		}
 	});
+	const bool burning = GetConfig().burningBuildings;
+	g_smokes.clear();
 	Layer laterRoom[kMaxLayers];
 	std::vector<Layer> &laterLayers = g_parts[parts].layers;
 	const auto push = [&](uint64_t key, const WorldSprite &s) {
@@ -2725,6 +2745,8 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 			g_items.resize(first);
 			continue;
 		}
+		if (f.smoke > 0 && burning && Explored(c, o.wx, o.wy) > 0)
+			g_smokes.push_back({static_cast<float>(f.px), static_cast<float>(f.py), f.smoke, static_cast<uint32_t>(o.wx) * 2654435761u ^ static_cast<uint32_t>(o.wy) * 40503u});
 		if (const Fire fire = ClassOf(o.cls).fire; fire != Fire::kNone && Explored(c, o.wx, o.wy) > 0) {
 			FireSpot spot;
 			spot.fire = fire;
@@ -2749,6 +2771,8 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 			else ++it;
 		}
 	}
+	NoteFires();
+	AddBlazes(g_smokes, scene->blazes, scene->blazeLights);
 	g_report.missing += static_cast<size_t>(scene->missing);
 	const size_t decorMissingBefore = g_report.decorMissing;
 	const int64_t placedAt = Now();

@@ -3,6 +3,8 @@
 // Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
 #include "game/nightfires.h"
 
+#include <algorithm>
+
 namespace {
 const char *const kGateSideNames[kGateSides] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 const int kGateSideNumbers[kGateSides] = {1, 0, 7, 5, 4, 6, 3, 2};
@@ -15,10 +17,12 @@ struct Look {
 	float flame, apart;
 	bool stands;
 };
-const uint32_t kTorchColor = 0xc82484ff, kHearthColor = 0xe02484ff;
+const uint32_t kTorchColor = 0xc82484ff, kHearthColor = 0xe02484ff, kBlazeColor = 0x001a62ff;
 const float kTorchReach = 150, kCampFlame = 30;
 // A torch is this many flames tall (shaders/light.hlsl). One on the ground is this far out of the wall; one on the wall hangs as high again.
 const float kTorchTall = 1.4f, kTorchOut = 38, kTorchBefore = 10;
+// The least strength of its smoke with which a building burns.
+const int kBurnsFrom = 18;
 // The game's buildings are seen from a corner: their front walls go up this much for each pixel to the side.
 const float kWallRise = 0.62f;
 
@@ -77,5 +81,23 @@ void AddNightFires(const FireSpot &s, std::vector<WorldLight> &out)
 	for (int i = 0; i < 2; i++) {
 		const float to = look.apart * half;
 		torch(middle + (i ? to : -to), s.bottom - to * kWallRise + (look.stands ? kTorchOut : kTorchBefore), i);
+	}
+}
+
+void AddBlazes(std::vector<SmokeSpot> &spots, std::vector<WorldBlaze> &out, std::vector<WorldLight> &lights)
+{
+	spots.erase(std::remove_if(spots.begin(), spots.end(), [](const SmokeSpot &s) { return s.strength < kBurnsFrom; }), spots.end());
+	const size_t room = kMostBlazes - std::min(out.size(), kMostBlazes);
+	if (spots.size() > room) {
+		std::nth_element(spots.begin(), spots.begin() + static_cast<ptrdiff_t>(room), spots.end(),
+			[](const SmokeSpot &a, const SmokeSpot &b) { return a.strength > b.strength; });
+		spots.resize(room);
+	}
+	for (const SmokeSpot &s : spots) {
+		const float hard = static_cast<float>(std::min(s.strength, kSmokeStrongest) - kBurnsFrom) / static_cast<float>(kSmokeStrongest - kBurnsFrom);
+		const float phase = PhaseOf(s.dice, 2);
+		out.push_back({s.x, s.y, 22 + 48 * hard, 0.35f + 0.65f * hard, phase});
+		const uint32_t strong = static_cast<uint32_t>(170 + 85 * hard);
+		lights.push_back({s.x, s.y, 160 + 240 * hard, 0, kBlazeColor | strong << 24, phase});
 	}
 }

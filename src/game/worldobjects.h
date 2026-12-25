@@ -117,6 +117,9 @@ struct WorldScene {
 	std::vector<WorldViewer> viewers;
 	// The fires of the night: only of what is drawn, on land the player has explored, so a light never tells what is not seen.
 	std::vector<WorldLight> lights;
+	// The fires of the damaged buildings, by day too, and the light of each.
+	std::vector<WorldBlaze> blazes;
+	std::vector<WorldLight> blazeLights;
 	std::vector<WorldIcon> icons;
 	// Only when asked for: what the minimap shows of the whole map: the settlements first, nobody's and then the rest with the cities after, and the
 	// heroes last. What the local player may not see, or has not explored, is not there.
