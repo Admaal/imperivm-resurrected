@@ -23,6 +23,7 @@
 #include "core/uiport.h"
 #include "game/controls.h"
 #include "game/options.h"
+#include "game/sky.h"
 #include "hooks/audio.h"
 #include "hooks/dmshim.h"
 #include "hooks/soundlevels.h"
@@ -233,6 +234,8 @@ void SetExtras(Values &v, const Config &c)
 	v.checks[kMinimapRoutes] = c.minimapRoutes;
 	v.checks[kLiveMap] = c.liveMap;
 	v.combos[kUnitRoutes] = c.unitRoutes;
+	v.combos[kDayNight] = c.dayNight;
+	v.combos[kWeather] = c.weather;
 	v.checks[kPauseInBackground] = c.pauseInBackground;
 	v.checks[kChatBadges] = c.chatBadges;
 	v.checks[kMatchFoundSound] = c.matchFoundSound;
@@ -295,8 +298,7 @@ void CopyExtras(Values &to, const Values &from)
 	for (int id : {kPauseInBackground, kHealthBarHeroes, kChatBadges, kMatchFoundSound, kAlertFront, kAllyColors, kRespawnTimers, kOwnerOutlines, kMinimap, kMinimapRoutes, kLiveMap}) CopyId(to.checks, from.checks, id);
 	CopyId(to.combos, from.combos, kHealthBars);
 	CopyId(to.combos, from.combos, kAllyPalette);
-	CopyId(to.combos, from.combos, kUnitRoutes);
-	for (int id : {kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
+	for (int id : {kUnitRoutes, kDayNight, kWeather, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
 	CopyDisplayExtras(to, from);
 	CopyId(to.scrolls, from.scrolls, kZoomSpeed);
 	for (int id : kSoundScrolls) CopyId(to.scrolls, from.scrolls, id);
@@ -530,6 +532,9 @@ void CommitExtras(const Values &v)
 	c.liveMap = CheckOr(v, kLiveMap, c.liveMap);
 	const auto routes = v.combos.find(kUnitRoutes);
 	if (routes != v.combos.end()) c.unitRoutes = std::clamp(routes->second, 0, 2);
+	const auto dayNight = v.combos.find(kDayNight), weather = v.combos.find(kWeather);
+	if (dayNight != v.combos.end()) c.dayNight = std::clamp(dayNight->second, 0, kDayNightCount - 1);
+	if (weather != v.combos.end()) c.weather = std::clamp(weather->second, 0, kWeatherCount - 1);
 	c.zoomSpeed = std::clamp(ScrollOr(v, kZoomSpeed, c.zoomSpeed), 50, 200);
 	c.pauseInBackground = CheckOr(v, kPauseInBackground, c.pauseInBackground);
 	c.chatBadges = CheckOr(v, kChatBadges, c.chatBadges);

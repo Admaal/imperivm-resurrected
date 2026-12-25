@@ -189,6 +189,8 @@ const char *TipOf(const Row &r)
 	case kMinimap: return "The whole map, small, in the corner. Click it, or drag over it, to look somewhere else; the right button sends the troops there. Drag it with Ctrl to put it in another place; the key that makes it larger is in Controls.";
 	case kLiveMap: return "Space shows the match itself, whole, and Ctrl with the wheel zooms in and out. Without it, the strategic map is the original game's.";
 	case kMinimapRoutes: return "On the minimap too, the way of what you have selected and the routes your settlements send their supplies by.";
+	case kDayNight: return "The hour the map is drawn in. With the cycle a day lasts 16 minutes of the match, 4 of them of night. It is only how it looks: the units see as far by night.";
+	case kWeather: return "What falls over the map. On automatic it comes and goes: snow on winter maps and rain on the rest. It is only how it looks.";
 	case kUnitRoutes: return "What shows of the way the units you have selected will take: all of it, only where they are going, or nothing.";
 	case kModVersion: return "The version of Imperivm Resurrected you have installed.";
 	case kUpdates: return "What the mod does when a new version comes out.";
@@ -562,6 +564,14 @@ Page InterfacePage(const Values &v)
 	routes.items = {"The whole way", "Only the destination", "Hidden"};
 	map.push_back(routes);
 	map.push_back(Toggle(v, "Respawn timers", kRespawnTimers));
+	// The map the game draws by itself has neither.
+	if (LiveMap(v)) {
+		Row day = Combo(v, "Day and night", kDayNight), weather = Combo(v, "Weather", kWeather);
+		day.items = {"Cycle", "Always day", "Always night"};
+		weather.items = {"Automatic", "Clear sky", "Rain", "Snow"};
+		map.push_back(day);
+		map.push_back(weather);
+	}
 	page.cards.push_back({"Map", map});
 	Row chat = ActionRow("Chat position", kResetChatPlace, "Reset");
 	chat.enabled = !Disabled(v, kResetChatPlace);
