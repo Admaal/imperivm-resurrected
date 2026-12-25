@@ -13,8 +13,9 @@ const Light kNoonLight = {{1, 1, 1}}, kDuskLight = {{1.0f, 0.80f, 0.62f}}, kNigh
 
 // The weather is one for each stretch of this many ms and changes from one to the next in the first kWeatherFadeMs of it.
 const uint32_t kWeatherMs = 3 * 60000, kWeatherFadeMs = 40000;
-// One stretch in this many is wet, at least this hard.
-const uint32_t kWetOneIn = 3;
+// Of each kSpell stretches one is wet, and never the first nor the last, so there are two dry ones at least between one and the next; one spell in
+// kDrySpells has none. How hard it is, at least.
+const uint32_t kSpell = 5, kDrySpells = 4;
 const float kWetLeast = 0.65f;
 // How much of each colour of the day's light the clouds of the hardest rain take. By night there is none to take.
 const float kCloudsTake[3] = {0.27f, 0.21f, 0.15f};
@@ -37,10 +38,9 @@ uint32_t Stir(uint32_t v)
 // How wet a stretch is, 0 to 1. The first one is always dry.
 float WetOf(uint32_t stretch, uint32_t seed)
 {
-	if (!stretch) return 0;
-	const uint32_t dice = Stir(seed ^ Stir(stretch));
-	if (dice % kWetOneIn) return 0;
-	return Mix(kWetLeast, 1, static_cast<float>((dice >> 8) & 255) / 255.0f);
+	const uint32_t dice = Stir(seed ^ Stir(stretch / kSpell + 1));
+	if (dice % kDrySpells == 0 || stretch % kSpell != 1 + (dice >> 4) % (kSpell - 2)) return 0;
+	return Mix(kWetLeast, 1, static_cast<float>((dice >> 16) & 255) / 255.0f);
 }
 
 float WetAt(uint32_t clock, uint32_t seed)

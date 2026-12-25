@@ -88,7 +88,7 @@ void same_clock_same_sky()
 
 void winter_snows_the_rest_rains()
 {
-	int wet = 0, white = 0, all = 0;
+	int wet = 0, white = 0;
 	bool mixed = false;
 	for (uint32_t seed = 0; seed < 40; seed++) {
 		for (uint32_t at = 0; at < 60 * kMinute; at += 10000) {
@@ -96,13 +96,31 @@ void winter_snows_the_rest_rains()
 			mixed = mixed || spring.snow > 0 || autumn.snow > 0 || winter.rain > 0;
 			wet += spring.rain > 0;
 			white += winter.snow > 0;
-			all++;
 		}
 	}
 	CHECK(!mixed);
-	CHECK(wet == white);
-	// About a third of the time, and some more as it comes and goes.
-	CHECK(wet > all / 4 && wet < all / 2);
+	CHECK(wet > 0 && wet == white);
+}
+
+void rain_is_the_exception()
+{
+	// Less than a quarter of the time; and between one and the next there are five minutes at least without any.
+	int wet = 0, all = 0;
+	uint32_t shortest = UINT32_MAX;
+	for (uint32_t seed = 0; seed < 60; seed++) {
+		uint32_t ended = 0;
+		float before = 0;
+		for (uint32_t at = 0; at < 120 * kMinute; at += 2000) {
+			const float rain = Auto(at, kSpring, seed).rain;
+			if (before > 0 && rain == 0) ended = at;
+			if (before == 0 && rain > 0 && ended) shortest = std::min(shortest, at - ended);
+			wet += rain > 0;
+			all++;
+			before = rain;
+		}
+	}
+	CHECK(wet > all / 10 && wet < all / 4);
+	CHECK(shortest != UINT32_MAX && shortest >= 5 * kMinute);
 }
 
 void starts_clear()
@@ -167,6 +185,7 @@ int main()
 	light_never_jumps();
 	same_clock_same_sky();
 	winter_snows_the_rest_rains();
+	rain_is_the_exception();
 	starts_clear();
 	weather_fades();
 	settings_win();
