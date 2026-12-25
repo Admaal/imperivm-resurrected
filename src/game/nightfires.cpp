@@ -10,13 +10,15 @@ const int kGateSideNumbers[kGateSides] = {1, 0, 7, 5, 4, 6, 3, 2};
 struct Look {
 	float reach;
 	uint32_t color;
-	// How tall its torches' flames are, and how far to each side of the front corner of its picture they hang, as a part of its half width.
+	// How tall its torches' flames are, how far to each side of the front corner of its picture they are, as a part of its half width, and whether
+	// they stand on the ground out of its walls or hang on them.
 	float flame, apart;
+	bool stands;
 };
 const uint32_t kTorchColor = 0xc82484ff, kHearthColor = 0xe02484ff;
 const float kTorchReach = 150, kCampFlame = 30;
-// The torches hang on the walls, with their flame as high as this many of them, a little before the wall.
-const float kTorchHigh = 2.8f, kTorchBefore = 10;
+// A torch is this many flames tall (shaders/light.hlsl). One on the ground is this far out of the wall; one on the wall hangs as high again.
+const float kTorchTall = 1.4f, kTorchOut = 38, kTorchBefore = 10;
 // The game's buildings are seen from a corner: their front walls go up this much for each pixel to the side.
 const float kWallRise = 0.62f;
 
@@ -29,14 +31,14 @@ const float kGateTorches[kGateSides][2][2] = {
 Look LookOf(Fire fire)
 {
 	switch (fire) {
-	case Fire::kTown: return {430, 0x783090ff, 15, 0.42f};
-	case Fire::kVillage: return {300, 0x703090ff, 13, 0.45f};
-	case Fire::kFort: return {320, 0x783090ff, 13, 0.4f};
-	case Fire::kGate: return {170, 0x483090ff, 14, 0};
-	case Fire::kTower: return {150, 0x503090ff, 13, 0};
-	case Fire::kCamp: return {250, kHearthColor, 0, 0};
-	case Fire::kForge: return {150, kHearthColor, 0, 0};
-	case Fire::kHero: return {200, 0x6850a8ff, 0, 0};
+	case Fire::kTown: return {430, 0x783090ff, 17, 0.66f, true};
+	case Fire::kVillage: return {300, 0x703090ff, 13, 0.45f, false};
+	case Fire::kFort: return {320, 0x783090ff, 13, 0.4f, false};
+	case Fire::kGate: return {170, 0x483090ff, 14, 0, false};
+	case Fire::kTower: return {150, 0x503090ff, 13, 0, false};
+	case Fire::kCamp: return {250, kHearthColor, 0, 0, false};
+	case Fire::kForge: return {150, kHearthColor, 0, 0, false};
+	case Fire::kHero: return {200, 0x6850a8ff, 0, 0, false};
 	default: return {};
 	}
 }
@@ -60,7 +62,7 @@ void AddNightFires(const FireSpot &s, std::vector<WorldLight> &out)
 	if (look.flame <= 0) return;
 	// `x` and `y`: the ground under it.
 	const auto torch = [&](float x, float y, int nth) {
-		add({x, y - kTorchHigh * look.flame, kTorchReach, look.flame, kTorchColor, PhaseOf(s.dice, nth)});
+		add({x, y - kTorchTall * (look.stands ? 1 : 2) * look.flame, kTorchReach, look.flame, kTorchColor, PhaseOf(s.dice, nth)});
 	};
 	if (s.fire == Fire::kGate) {
 		if (s.side < 0 || s.side >= kGateSides) return;
@@ -74,6 +76,6 @@ void AddNightFires(const FireSpot &s, std::vector<WorldLight> &out)
 	}
 	for (int i = 0; i < 2; i++) {
 		const float to = look.apart * half;
-		torch(middle + (i ? to : -to), s.bottom - to * kWallRise + kTorchBefore, i);
+		torch(middle + (i ? to : -to), s.bottom - to * kWallRise + (look.stands ? kTorchOut : kTorchBefore), i);
 	}
 }

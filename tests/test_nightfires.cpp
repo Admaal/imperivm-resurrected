@@ -65,6 +65,19 @@ void torches_stand_before_the_building()
 	}
 }
 
+void the_torches_of_a_city_stand_on_the_ground_out_of_its_arches()
+{
+	const FireSpot s = Spot(Fire::kTown);
+	const float middle = (s.left + s.right) / 2, half = (s.right - s.left) / 2;
+	for (const WorldLight &l : Of(s)) {
+		if (l.flame <= 0) continue;
+		// The front walls go down from the sides to the corner in the middle: the foot of the torch is past them.
+		const float foot = l.y + 1.4f * l.flame, to = std::fabs(l.x - middle);
+		CHECK(to > half * 0.6f);
+		CHECK(foot > s.bottom - to * 0.62f + 15);
+	}
+}
+
 void gates_have_one_at_each_side_whichever_way_they_look()
 {
 	for (int side = 0; side < kGateSides; side++) {
@@ -103,6 +116,7 @@ int main()
 	what_burns_gives_light();
 	settlements_have_torches_and_hearths_their_own_fire();
 	torches_stand_before_the_building();
+	the_torches_of_a_city_stand_on_the_ground_out_of_its_arches();
 	gates_have_one_at_each_side_whichever_way_they_look();
 	a_hero_walks_with_the_same_light();
 	there_are_never_too_many();
