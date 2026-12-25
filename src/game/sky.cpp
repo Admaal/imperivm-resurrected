@@ -182,6 +182,7 @@ WorldSky SkyAt(uint32_t clock, float snowy, uint32_t seed, int dayNight, int wea
 	if (dayNight == kNightAlways) HourAt(kDayMs + kDuskMs, sky);
 	else if (dayNight != kDayAlways) HourAt(clock, sky);
 	const Spell now = WeatherAt(clock, snowy, seed, weather, often);
+	sky.white = snowy;
 	sky.rain = now.rain;
 	sky.snow = now.snow;
 	sky.wind = now.wind > 0 ? now.wind * GustAt(clock, seed) : 0;

@@ -4,6 +4,7 @@
 #include "game/nightfires.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 const char *const kGateSideNames[kGateSides] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -23,6 +24,8 @@ const float kTorchReach = 150, kCampFlame = 30;
 const float kTorchTall = 1.4f, kTorchOut = 38, kTorchBefore = 10;
 // The least strength of its smoke with which a building burns.
 const int kBurnsFrom = 18;
+// The tallest of its flames, and how far past the edge of the screen a fire is still heard, in projected pixels.
+const float kTallest = 70, kHeardPast = 500;
 // The game's buildings are seen from a corner: their front walls go up this much for each pixel to the side.
 const float kWallRise = 0.62f;
 
@@ -96,8 +99,19 @@ void AddBlazes(std::vector<SmokeSpot> &spots, std::vector<WorldBlaze> &out, std:
 	for (const SmokeSpot &s : spots) {
 		const float hard = static_cast<float>(std::min(s.strength, kSmokeStrongest) - kBurnsFrom) / static_cast<float>(kSmokeStrongest - kBurnsFrom);
 		const float phase = PhaseOf(s.dice, 2);
-		out.push_back({s.x, s.y, 22 + 48 * hard, 0.35f + 0.65f * hard, phase});
+		out.push_back({s.x, s.y, kTallest * (0.3f + 0.7f * hard), 0.35f + 0.65f * hard, phase});
 		const uint32_t strong = static_cast<uint32_t>(170 + 85 * hard);
 		lights.push_back({s.x, s.y, 160 + 240 * hard, 0, kBlazeColor | strong << 24, phase});
 	}
+}
+
+float BlazeHeard(const std::vector<WorldBlaze> &blazes, const float view[4], float z)
+{
+	float all = 0;
+	for (const WorldBlaze &b : blazes) {
+		const float outX = std::max({view[0] - b.x, b.x - view[2], 0.0f}), outY = std::max({view[1] - b.y, b.y - view[3], 0.0f});
+		const float near1 = 1 - std::hypot(outX, outY) / kHeardPast;
+		if (near1 > 0) all += near1 * b.tall / kTallest;
+	}
+	return (1 - std::exp(-all / 2.5f)) * std::clamp(z * 1.2f, 0.15f, 1.0f);
 }

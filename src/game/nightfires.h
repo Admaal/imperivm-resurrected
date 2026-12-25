@@ -59,3 +59,5 @@ struct WorldBlaze {
 constexpr size_t kMostBlazes = 256;
 // The fires of those points and the light they throw; of too many, those of the strongest. `spots` is left in any order.
 void AddBlazes(std::vector<SmokeSpot> &spots, std::vector<WorldBlaze> &out, std::vector<WorldLight> &lights);
+// How much of them is heard, 0 to 1, by who looks at `view` (projected left, top, right, bottom) from `z`: from afar, less.
+float BlazeHeard(const std::vector<WorldBlaze> &blazes, const float view[4], float z);

@@ -49,6 +49,8 @@ struct WorldSky {
 	float light[3] = {1, 1, 1};
 	// How much the fires show, how hard it rains and how hard it snows, 0 to 1.
 	float night = 0, rain = 0, snow = 0;
+	// Of what falls here, or would, the part that is snow: over land under snow, all of it.
+	float white = 0;
 	// How hard the wind blows, 0 to 1, in gusts.
 	float wind = 0;
 	// The last stroke of lightning, a number of its own for each (game/lightning.h); 0 while there is none.

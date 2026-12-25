@@ -153,6 +153,20 @@ void the_worst_fires_stay()
 	const float least = third.blazes.empty() ? 1e9f : third.blazes[0].tall;
 	for (const WorldBlaze &w : b.blazes) CHECK(w.tall >= least);
 }
+
+void a_fire_is_heard_when_it_is_seen()
+{
+	const float view[4] = {0, 0, 1920, 1080};
+	const auto heard = [&](std::vector<SmokeSpot> spots, float z = 1) { return BlazeHeard(Burn(spots).blazes, view, z); };
+	CHECK(heard({}) == 0);
+	CHECK(heard({{4000, 500, 90, 1}}) == 0);
+	const float one = heard({{900, 500, 40, 1}}), big = heard({{900, 500, 95, 1}}), city = heard({{900, 500, 95, 1}, {700, 400, 95, 2}, {300, 700, 95, 3}, {1000, 200, 95, 4}});
+	CHECK(one > 0.05f && one < big && big < city && city <= 1);
+	// It comes little by little as the camera gets there, and it is faint over the whole map.
+	const float edge = heard({{2000, 500, 95, 1}});
+	CHECK(edge > 0 && edge < big);
+	CHECK(heard({{900, 500, 95, 1}}, 0.13f) < big / 2);
+}
 }
 
 int main()
@@ -166,5 +180,6 @@ int main()
 	there_are_never_too_many();
 	damage_feeds_the_fire();
 	the_worst_fires_stay();
+	a_fire_is_heard_when_it_is_seen();
 	return test::Summary("nightfires");
 }

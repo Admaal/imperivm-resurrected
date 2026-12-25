@@ -23,7 +23,7 @@ void SoundSamplePlay(int key, const std::vector<uint8_t> &wav, float volume, int
 unsigned SoundRate();
 bool SoundDecode(const std::vector<uint8_t> &wav, std::vector<float> &out);
 // Those that go round: at `volume` (0 to 1) from now on, once made. They come, change and go little by little.
-enum { kLoopRain = 0, kLoopWind = 1, kLoopSounds = 2 };
+enum { kLoopRain = 0, kLoopWind = 1, kLoopFire = 2, kLoopCrickets = 3, kLoopSounds = 4 };
 void LoopSoundMake(int key, const std::vector<float> &data);
 void LoopSoundSet(int key, float volume);
 // Those heard once: `pitch` 1 is as made. Fade: the ones that sound go now.

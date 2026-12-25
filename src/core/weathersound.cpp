@@ -11,6 +11,8 @@ namespace {
 const float kWhole = 1.838f;
 // The wind of a storm against its rain.
 const float kWind = 0.75f;
+// The crickets and the fires; with this much of a rain there are no crickets left.
+const float kCrickets = 0.9f, kFire = 1.0f, kNoCricketsRain = 0.3f;
 
 bool Level(std::vector<float> &v, float loudness)
 {
@@ -33,6 +35,14 @@ float RainGain(float rain, int volume) { return std::sqrt(std::clamp(rain, 0.0f,
 
 float WindGain(float wind, int volume) { return kWind * std::pow(std::clamp(wind, 0.0f, 1.0f), 1.3f) * WeatherGain(volume); }
 
+float CricketGain(float night, float falls, float wind, float white, int volume)
+{
+	const auto less = [](float v, float gone) { return 1 - std::clamp(v / gone, 0.0f, 1.0f); };
+	return kCrickets * std::clamp(night * 1.5f - 0.5f, 0.0f, 1.0f) * less(falls, kNoCricketsRain) * less(white, 0.8f) * less(wind, 1.2f) * WeatherGain(volume);
+}
+
+float FireGain(float heard, int volume) { return kFire * std::clamp(heard, 0.0f, 1.0f) * WeatherGain(volume); }
+
 std::vector<float> JoinRound(std::vector<float> a, std::vector<float> b, size_t seam, float loudness)
 {
 	const size_t inA = a.size() / 2, inB = b.size() / 2;
@@ -49,4 +59,14 @@ std::vector<float> JoinRound(std::vector<float> a, std::vector<float> b, size_t 
 		}
 	}
 	return out;
+}
+
+void Tame(std::vector<float> &sound, float most)
+{
+	// Up to half of it, as it is; from there on it gets to `most` and never past it.
+	const float knee = most / 2;
+	for (float &v : sound) {
+		const float loud = std::fabs(v);
+		if (loud > knee) v = std::copysign(knee + knee * std::tanh((loud - knee) / knee), v);
+	}
 }

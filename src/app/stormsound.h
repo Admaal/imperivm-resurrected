@@ -5,7 +5,7 @@
 #include "game/lightning.h"
 #include "game/sky.h"
 
-// The rain, the wind and the thunder of the match on screen (core/weathersound.h), at a volume of their own. Render thread, with each
-// picture: `sky` is null when there is no match to hear or it stands still. What they are made of is prepared on a thread of its own the first time it
-// rains or blows, and is heard from then on.
-void StormSoundStep(const WorldSky *sky, const ThunderCall &thunder);
+// The rain, the wind, the thunder, the fires and the crickets of the match on screen (core/weathersound.h), at a volume of their own. Render thread,
+// with each picture: `sky` is null when there is no match to hear or it stands still, and `fires` is how much of them is heard (BlazeHeard). What they
+// are made of is prepared on a thread of its own the first time there is something to hear, and is heard from then on.
+void StormSoundStep(const WorldSky *sky, const ThunderCall &thunder, float fires);

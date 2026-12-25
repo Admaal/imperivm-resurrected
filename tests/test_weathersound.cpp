@@ -35,6 +35,26 @@ void each_goes_with_its_strength()
 	CHECK(WindGain(1, 50) <= RainGain(1, 50) && WindGain(1, 50) > RainGain(1, 50) / 4);
 }
 
+void crickets_sing_in_a_still_night()
+{
+	const float whole = CricketGain(1, 0, 0, 0, 50);
+	CHECK(whole > 0 && whole <= 1 && CricketGain(0.5f, 0, 0, 0, 50) < whole);
+	// By day none; nor with rain or snow, nor over the snow, nor when it blows hard.
+	CHECK(CricketGain(0, 0, 0, 0, 50) == 0);
+	CHECK(CricketGain(1, 0.4f, 0, 0, 50) == 0 && CricketGain(1, 0.1f, 0, 0, 50) < whole);
+	CHECK(CricketGain(1, 0, 0, 1, 50) == 0 && CricketGain(1, 0, 0, 0.2f, 50) < whole);
+	CHECK(CricketGain(1, 0, 1, 0, 50) < whole / 2);
+	CHECK(CricketGain(1, 0, 0, 0, 0) == 0);
+}
+
+void a_fire_crackles_as_it_is_seen()
+{
+	CHECK(FireGain(0, 50) == 0 && FireGain(1, 0) == 0);
+	CHECK(FireGain(0.3f, 50) > 0 && FireGain(0.3f, 50) < FireGain(1, 50) && FireGain(1, 50) <= 1);
+	// Under the rain of a storm, and heard.
+	CHECK(FireGain(1, 50) > RainGain(1, 50) / 2 && FireGain(1, 50) < RainGain(1, 50) * 1.5f);
+}
+
 std::vector<float> Tone(size_t samples, float hz, float loud)
 {
 	std::vector<float> v(samples * 2);
@@ -68,6 +88,21 @@ void two_recordings_go_round_without_a_gap()
 	CHECK(JoinRound(Tone(100, 200, 1), Tone(100, 200, 1), 80, 0.1f).empty());
 	CHECK(JoinRound({}, Tone(100, 200, 1), 10, 0.1f).empty());
 }
+
+void a_crack_is_tamed()
+{
+	std::vector<float> fire = Tone(48000, 200, 0.05f);
+	const std::vector<float> before = fire;
+	for (size_t i = 1000; i < fire.size(); i += 9000) fire[i] = i % 2 ? 3.4f : -2.0f;
+	Tame(fire, 0.5f);
+	float most = 0, changed = 0;
+	for (size_t i = 0; i < fire.size(); i++) {
+		most = std::max(most, std::fabs(fire[i]));
+		if (std::fabs(fire[i]) < 0.1f) changed = std::max(changed, std::fabs(fire[i] - before[i]));
+	}
+	CHECK(most <= 0.5f && most > 0.4f);
+	CHECK(changed < 0.001f);
+}
 }
 
 int main()
@@ -75,6 +110,9 @@ int main()
 	rain_is_as_loud_as_the_player_left_it();
 	it_goes_on_the_scale_of_the_game();
 	each_goes_with_its_strength();
+	crickets_sing_in_a_still_night();
+	a_fire_crackles_as_it_is_seen();
 	two_recordings_go_round_without_a_gap();
+	a_crack_is_tamed();
 	return test::Summary("weathersound");
 }

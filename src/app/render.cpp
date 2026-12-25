@@ -830,6 +830,15 @@ const WorldSky *SkyHeard(const WorldFrame *world)
 	return now - movedAt < kStillMs ? &world->sky : nullptr;
 }
 
+// How much of the fires that the camera shows is heard.
+float FiresHeard(const WorldFrame *world, const WorldCamSample &cam)
+{
+	if (!world || !world->scene || cam.z <= 0) return 0;
+	const float hw = 0.5f * cam.mw / cam.z, hh = 0.5f * cam.mh / cam.z;
+	const float view[4] = {cam.cx - hw, cam.cy - hh, cam.cx + hw, cam.cy + hh};
+	return BlazeHeard(world->scene->blazes, view, cam.Far());
+}
+
 DWORD WINAPI RenderThread(LPVOID)
 {
 	Gpu gpu;
@@ -868,7 +877,7 @@ DWORD WINAPI RenderThread(LPVOID)
 	bool gaveUp = false, placed = true;
 	const auto drawPicture = [&](const WorldFrame *world, const WorldCamSample &cam) {
 		placed = PlaceImage(gpu, fw, fh);
-		StormSoundStep(SkyHeard(world), g_lightning.Thunder(PreciseMs()));
+		StormSoundStep(SkyHeard(world), g_lightning.Thunder(PreciseMs()), FiresHeard(world, cam));
 		if (!world) DrawImage(gpu);
 		else if (DrawWorldImage(gpu, fw, fh, *world, WorldZoomShown(cam, WorldCamNow()), cam)) WorldZoomNoteWorldDrawn();
 	};
@@ -895,7 +904,7 @@ DWORD WINAPI RenderThread(LPVOID)
 			bool newFrame = TakeNewFrame(video, wasVideo, local, fw, fh);
 			wasVideo = video;
 			if (MediaMovieShowing()) {
-				StormSoundStep(nullptr, {});
+				StormSoundStep(nullptr, {}, 0);
 				if (!movieBlack) {
 					// A movie can already be on screen on the first pass, before the target exists.
 					FitBackBuffer(gpu);
@@ -911,7 +920,7 @@ DWORD WINAPI RenderThread(LPVOID)
 			}
 			movieBlack = false;
 			if (!video && LoadCurtainUp()) {
-				StormSoundStep(nullptr, {});
+				StormSoundStep(nullptr, {}, 0);
 				// The land drawn for the match goes to the card as it comes, so it does not pile up.
 				WorldGpuPump(gpu.dev, gpu.ctx);
 				gpu.ctx->Flush();
