@@ -189,10 +189,11 @@ const char *TipOf(const Row &r)
 	case kMinimap: return "The whole map, small, in the corner. Click it, or drag over it, to look somewhere else; the right button sends the troops there. Drag it with Ctrl to put it in another place; the key that makes it larger is in Controls.";
 	case kLiveMap: return "Space shows the match itself, whole, and Ctrl with the wheel zooms in and out. Without it, the strategic map is the original game's.";
 	case kMinimapRoutes: return "On the minimap too, the way of what you have selected and the routes your settlements send their supplies by.";
-	case kDayNight: return "The hour the map is drawn in. With the cycle a day lasts 16 minutes of the match, 4 of them of night. It is only how it looks: the units see as far by night.";
+	case kDayNight: return "The hour the map is drawn in. With the cycle a day lasts 16 minutes of the match, 4 of them of night, with lit windows and crickets. It is only how it looks: the units see as far by night.";
 	case kWeatherEffects: return "Rain, snow, wind and lightning over the map, with their sounds. They change nothing of the match, and are not drawn on the whole map.";
-	case kWeather: return "On automatic it comes and goes: snow on winter maps and on those with much snow, and rain on the rest.";
-	case kWeatherVolume: return "The rain, the wind and the thunder. At 0 they are not heard.";
+	case kWeather: return "On automatic it comes and goes: snow in winter and over the land with snow, and rain over the rest.";
+	case kBurningBuildings: return "The buildings with damage are in flames, higher the more they have, and light what is around by night. It is only how it looks.";
+	case kWeatherVolume: return "The rain, the wind, the thunder, the burning buildings and the crickets. At 0 they are not heard.";
 	case kUnitRoutes: return "What shows of the way the units you have selected will take: all of it, only where they are going, or nothing.";
 	case kModVersion: return "The version of Imperivm Resurrected you have installed.";
 	case kUpdates: return "What the mod does when a new version comes out.";
@@ -574,6 +575,7 @@ Page InterfacePage(const Values &v)
 		map.push_back(day);
 		map.push_back(Toggle(v, "Weather effects", kWeatherEffects));
 		if (Check(v, kWeatherEffects)) AddSub(map, {weather});
+		map.push_back(Toggle(v, "Burning buildings", kBurningBuildings));
 	}
 	page.cards.push_back({"Map", map});
 	Row chat = ActionRow("Chat position", kResetChatPlace, "Reset");
@@ -614,7 +616,7 @@ Page SoundPage(const Values &v)
 	if (nature.value < 1) nature.value = std::max(1, Scroll(v, kEffectsVolume));
 	// The online alerts (chat, invitations, the horn of a match found) sound and are set with the other volumes; the horn goes with them.
 	std::vector<Row> volume = {Slider(v, "General volume", kMasterVolume, 0, 100), ToggleSlider(v, "Music", kMusicOn, kMusicVolume, 1, 100),
-		ToggleSlider(v, "Sound effects", kEffectsOn, kEffectsVolume, 1, 100), nature, Slider(v, "Rain, wind and thunder", kWeatherVolume, 0, 100), ToggleSlider(v, "Unit speech", kSpeechOn, kSpeechVolume, 1, 100),
+		ToggleSlider(v, "Sound effects", kEffectsOn, kEffectsVolume, 1, 100), nature, Slider(v, "Weather, fire and night", kWeatherVolume, 0, 100), ToggleSlider(v, "Unit speech", kSpeechOn, kSpeechVolume, 1, 100),
 		ToggleSlider(v, "Conversations", kConversationsOn, kConversationVolume, 1, 100), ToggleSlider(v, "Cutscenes", kMovieOn, kMovieVolume, 0, 100),
 		ToggleSlider(v, "Alerts", kAlerts, kAlertVolume, 1, 100)};
 	if (Check(v, kAlerts)) AddSub(volume, {Toggle(v, "Sound when a match is found", kMatchFoundSound)});
