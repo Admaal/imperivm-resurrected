@@ -27,14 +27,15 @@
 enum : uint8_t {
 	kSpriteIndexed = 0, kSpriteShadow = 1, kSpriteAlpha = 2, kSpriteRgb = 3, kSpriteLighten = 4, kSpriteDarken = 5, kSpriteFill = 6, kSpriteRing = 7,
 	kSpriteNotches = 8,
-	// A lit window: its rect has kWindowGlow more on each side for its glow, and cellX is kWindowUpright plus its lean (game/nightwindows.h).
+	// A lit window (game/nightwindows.h): what is dark in a part of a building's picture, whose texels it has. The A of its color is kWindowUpright plus its lean,
+	// and with kWindowPlain texels it is lit whole, to be seen through a hole of the picture.
 	kSpriteWindow = 9
 };
 
 // An instance of the presenter's pass, 40 bytes as its vertex stream reads them: on the projected rectangle (x, y, w, h), the cell at
 // (cellX, cellY) of the page.
-constexpr float kWindowGlow = 7;
-constexpr int kWindowUpright = 1000;
+constexpr int kWindowUpright = 128;
+constexpr uint8_t kWindowPlain = 3;
 struct WorldSprite {
 	float x = 0, y = 0, w = 0, h = 0;
 	uint16_t cellX = 0, cellY = 0, page = 0, palette = 0;

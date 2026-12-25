@@ -10,6 +10,8 @@
 
 #include "game/nightwindows.h"
 #include "game/sky.h"
+#include "game/worldobjects.h"
+#include "game/worldsprites.h"
 
 namespace {
 const int kMany = 2000;
@@ -80,23 +82,57 @@ void windows_follow_the_day()
 	CHECK(same && lit > 1000);
 }
 
-void every_house_has_its_own()
+void only_what_has_an_opening_is_lit()
 {
 	std::set<std::string> seen;
-	size_t windows = 0;
 	for (const NightHouse &h : NightHouses()) {
 		CHECK(!h.classes.empty() && !h.windows.empty());
 		for (const char *c : h.classes) CHECK(seen.insert(c).second);
-		for (const HouseWindow &w : h.windows) CHECK(std::abs(w.x) < 300 && std::abs(w.y) < 260 && w.w >= 4 && w.w <= 26 && w.h >= 7 && w.h <= 46 && std::abs(w.lean) <= 50);
-		windows += h.windows.size();
+		for (const HouseWindow &w : h.windows) CHECK(std::abs(w.x) < 300 && std::abs(w.y) < 260 && w.w >= 4 && w.w <= 34 && w.h >= 7 && w.h <= 70 && std::abs(w.lean) <= 50);
 	}
-	CHECK(NightHouses().size() == 75 && windows > 250);
-	// The whole city of each people: its barracks, its smithy and, but for the bare stones of the Britons, its forum and its village.
-	for (const char *people : {"R", "C", "E", "G", "I", "T", "B"}) {
-		for (const char *what : {"Barracks", "Blacksmith", "Village"}) CHECK(seen.count(std::string(people) + what));
-		CHECK(seen.count(std::string(people) + "Townhall") == (*people == 'B' ? 0u : 1u));
-	}
-	CHECK(seen.count("RTavern") && seen.count("EHouse1") && seen.count("IHouse3") && seen.count("MTemple") && seen.count("RArena"));
+	// Some with windows of their own.
+	for (const char *c : {"RTavern", "MTavern2", "Inn", "GTavern", "EMarket", "CHouse01", "EHouse1", "RBarracks", "RBlacksmith", "ITemple", "MTemple", "CTownhall", "CVillage"}) CHECK(seen.count(c));
+	// And those whose pictures have none: huts of thatch or boards, bare stones, tents and the arches of an arena.
+	for (const char *c : {"GHouse1", "GHouse4", "BHouse01", "BHouse03", "THouse1", "THouse3", "Rhouse06", "CTavern", "GBarracks", "IBarracks", "TBarracks", "BBlacksmith", "IBlacksmith", "TTempleOfNeptus",
+			"ETownhall", "GTownhall", "ITownhall", "TTownhall", "GVillage", "TVillage", "RArena", "MArena", "CArena", "GArena1", "IArena"}) CHECK(!seen.count(c));
+}
+
+// A picture of a building: 100 by 80, at (1000, 500), with its texels at (640, 200) of its page.
+WorldSprite Wall(uint8_t texels)
+{
+	WorldSprite s;
+	s.x = 1000;
+	s.y = 500;
+	s.w = 100;
+	s.h = 80;
+	s.cellX = 640;
+	s.cellY = 200;
+	s.page = 7;
+	s.palette = 9;
+	s.clear = 3;
+	s.texels = texels;
+	s.kind = texels == kWorldTexelsRgb ? kSpriteRgb : kSpriteIndexed;
+	return s;
+}
+
+void a_light_is_a_part_of_the_picture()
+{
+	const HouseWindow w = {-10, -30, 8, 12, 50};
+	// Its building is at (1050, 560): the window's middle, at (1040, 530).
+	WorldSprite lit;
+	CHECK(WindowOver(Wall(kWorldTexelsIndexed), w, 1050, 560, lit));
+	CHECK(lit.kind == kSpriteWindow && lit.page == 7 && lit.palette == 9 && lit.clear == 3 && lit.texels == kWorldTexelsIndexed);
+	CHECK(lit.w == 8 && lit.h == 16 && lit.x == 1036 && lit.y == 522);
+	CHECK(lit.cellX == 640 + 36 && lit.cellY == 200 + 22);
+	// Of two bytes a texel, twice as far.
+	CHECK(WindowOver(Wall(kWorldTexelsRgb), w, 1050, 560, lit) && lit.cellX == 640 + 72 && lit.cellY == 222);
+	// Never past the picture, whose neighbours in the page are others' pictures.
+	CHECK(WindowOver(Wall(kWorldTexelsIndexed), w, 1012, 560, lit) && lit.x == 1000 && lit.w == 6 && lit.cellX == 640);
+	CHECK(!WindowOver(Wall(kWorldTexelsIndexed), w, 900, 560, lit) && !WindowOver(Wall(kWorldTexelsIndexed), w, 1050, 900, lit));
+	// Nor over a shadow, or what is not a picture.
+	WorldSprite shadow = Wall(kWorldTexelsMask);
+	shadow.kind = kSpriteShadow;
+	CHECK(!WindowOver(shadow, w, 1050, 560, lit));
 }
 }
 
@@ -106,6 +142,7 @@ int main()
 	a_window_keeps_its_hours();
 	the_setting_wins();
 	windows_follow_the_day();
-	every_house_has_its_own();
+	only_what_has_an_opening_is_lit();
+	a_light_is_a_part_of_the_picture();
 	return test::Summary("nightwindows");
 }

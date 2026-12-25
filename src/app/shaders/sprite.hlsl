@@ -69,7 +69,7 @@ float4 Texel(int2 t, VOut i) {
 		uint v = Byte(uint2(x, at.y), page) | (Byte(uint2(x + 1, at.y), page) << 8);
 		if ((v & 0x8000) == 0) return 0;
 		float3 c = float3((v >> 10) & 31, (v >> 5) & 31, v & 31) / 31.0;
-		if (i.look.x == 3) return float4(c, 1);
+		if (i.look.x == 3 || i.look.x == 9) return float4(c, 1);
 		float lum = dot(c, 1.0 / 3.0);
 		return i.look.x == 4 ? float4(c, lum) : float4(0, 0, 0, 1 - lum);
 	}
@@ -97,21 +97,32 @@ float4 Shape(VOut i) {
 	}
 	return float4(i.color.rgb, 1) * i.color.a;
 }
-// Apart from the other shapes, which every picture works out for their derivatives: this one would cost it more than all the rest.
+// What is dark in this part of a building's picture, lit (kSpriteWindow of game/worldobjects.h). Apart from the other shapes, which every picture works
+// out for their derivatives: this one would cost it more than all the rest.
 float4 Window(VOut i) {
-	// kWindowGlow and kWindowUpright of game/worldobjects.h.
-	float lean = ((int)i.cell.x - 1000) / 100.0;
-	float2 half2 = i.size * 0.5 - 7;
+	float lean = (i.color.a * 255 - 128) / 100;
+	float2 half2 = i.size * 0.5, q = i.at - half2;
 	half2.y -= abs(lean) * half2.x;
-	float2 q = i.at - i.size * 0.5;
-	q.y -= clamp(q.x, -half2.x, half2.x) * lean;
+	q.y -= q.x * lean;
 	float2 d = abs(q) - half2;
-	float inside = saturate(0.5 - max(d.x, d.y) * min(cam.w, 1.5));
-	float glow = saturate(1 - length(max(d, 0)) / 7);
+	float inside = saturate(0.75 - max(d.x, d.y) * min(cam.w, 1.5)), hole = 0;
+	[branch] if (i.look.y == 3) hole = 1;
+	else {
+		float2 span = 1 / cam.xw;
+		int2 n = (int2)clamp(ceil(span), 1, 4);
+		float2 from = i.at - span * 0.5 + span / n * 0.5;
+		[loop] for (int y = 0; y < n.y; y++) {
+			[loop] for (int x = 0; x < n.x; x++) {
+				float4 t = Texel((int2)floor(from + float2(x, y) * span / n), i);
+				hole += t.a * smoothstep(0.24, 0.13, dot(t.rgb, float3(0.3, 0.59, 0.11)));
+			}
+		}
+		hole /= n.x * n.y;
+	}
 	// Brightest low in the middle, where the lamp is.
 	float lamp = saturate(1.15 - length((q - float2(0, half2.y * 0.35)) / (half2 * 1.5)));
 	float3 c = i.color.rgb * (0.62 + 0.38 * lamp) + float3(0, 0.1, 0.09) * lamp * lamp;
-	return float4(c * inside + i.color.rgb * float3(0.42, 0.3, 0.2) * glow * glow * (1 - inside), inside * 0.92);
+	return float4(c, 1) * hole * inside * 0.94;
 }
 float4 PS(VOut i) : SV_Target {
 	float4 shape = Shape(i);

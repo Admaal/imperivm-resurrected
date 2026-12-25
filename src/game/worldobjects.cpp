@@ -2483,36 +2483,43 @@ char *WorldObjectsPick(float x, float y, float z)
 }
 
 namespace {
-// The key of the foremost of the pictures of an object, the last of g_items from `first` on; 0 without any.
-uint64_t FrontKey(size_t first)
-{
-	uint64_t key = 0;
-	for (size_t i = first, at = g_order.size() - (g_items.size() - first); i < g_items.size(); i++, at++) {
-		if (g_items[i].kind == kSpriteIndexed || g_items[i].kind == kSpriteRgb) key = std::max(key, g_order[at].first);
-	}
-	return key;
-}
-
-// The windows of a house at (px, py) that are lit at this `clock`.
-template <class Push> void LightWindows(const NightHouse &house, int px, int py, uint32_t clock, const Push &push)
+// Lights the windows of a house at (px, py) that are up at this `clock`, over its pictures: the ones of g_items from `first` on.
+template <class Push> void LightWindows(const NightHouse &house, size_t first, int px, int py, uint32_t clock, const Push &push)
 {
 	const int dayNight = GetConfig().dayNight, dayLength = GetConfig().dayLength;
+	const size_t pictures = g_items.size(), order = g_order.size() - (pictures - first);
 	uint32_t dice = static_cast<uint32_t>(px) * 2654435761u ^ static_cast<uint32_t>(py) * 40503u;
 	for (const HouseWindow &w : house.windows) {
 		dice = dice * 1664525u + 1013904223u;
 		const float light = WindowLight(clock, dayNight, house.hours, dice, dayLength);
 		if (light <= 0) continue;
-		WorldSprite s;
-		s.kind = kSpriteWindow;
-		s.w = static_cast<float>(w.w) + 2 * kWindowGlow;
-		s.h = static_cast<float>(w.h) + 2 * kWindowGlow + static_cast<float>(std::abs(w.lean) * w.w) / 100;
-		s.x = static_cast<float>(px + w.x) - s.w / 2;
-		s.y = static_cast<float>(py + w.y) - s.h / 2;
-		s.cellX = static_cast<uint16_t>(kWindowUpright + w.lean);
 		// Each with its own lamp.
-		s.color = 0xff000000u | (0x3c + (dice >> 24 & 0x1f)) << 16 | (0x98 + (dice >> 16 & 0x1f)) << 8 | 0xff;
-		s.alpha = light * (0.93f + 0.07f * std::sin(static_cast<float>(clock % 1000000) / 190 + static_cast<float>(dice >> 20)));
-		push(s);
+		const uint32_t color = static_cast<uint32_t>(kWindowUpright + w.lean) << 24 | (0x3c + (dice >> 24 & 0x1f)) << 16 | (0x98 + (dice >> 16 & 0x1f)) << 8 | 0xff;
+		const float alpha = light * (0.93f + 0.07f * std::sin(static_cast<float>(clock % 1000000) / 190 + static_cast<float>(dice >> 20)));
+		uint64_t behind = UINT64_MAX;
+		WorldSprite lit;
+		for (size_t i = first; i < pictures; i++) {
+			const uint64_t key = g_order[order + (i - first)].first;
+			if (!WindowOver(g_items[i], w, px, py, lit)) continue;
+			lit.color = color;
+			lit.alpha = alpha;
+			// Under what is not of the building but the pad it stands on.
+			if (w.through && key >> 48 != static_cast<uint64_t>(kPadZ + 32768)) behind = std::min(behind, key);
+			// Right over the picture it is a part of: what covers that one covers it too.
+			push(key, lit);
+		}
+		if (behind == UINT64_MAX) continue;
+		// The whole of it, whatever pictures it is made of.
+		WorldSprite whole;
+		whole.kind = kSpriteIndexed;
+		whole.x = static_cast<float>(px + w.x) - 128;
+		whole.y = static_cast<float>(py + w.y) - 128;
+		whole.w = whole.h = 256;
+		if (!WindowOver(whole, w, px, py, lit)) continue;
+		lit.texels = kWindowPlain;
+		lit.color = color;
+		lit.alpha = alpha;
+		push(behind - 1, lit);
 	}
 }
 
@@ -2746,7 +2753,7 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 			}
 		}
 		if (const int house = ClassOf(o.cls).house; house >= 0 && o.ptr != c.placing && Explored(c, o.wx, o.wy) > 0) {
-			if (const uint64_t key = FrontKey(first)) LightWindows(NightHouses()[static_cast<size_t>(house)], f.px, f.py, clock, [&](const WorldSprite &s) { push(key, s); });
+			LightWindows(NightHouses()[static_cast<size_t>(house)], first, f.px, f.py, clock, push);
 		}
 		const size_t shapes = g_items.size();
 		// Its selection ring among the rest as the game sorts it, its health bar over everything.
