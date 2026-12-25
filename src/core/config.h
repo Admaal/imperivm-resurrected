@@ -100,6 +100,8 @@ struct Config {
 	int unitRoutes = 0;
 	// [Map] DayNight and Weather: the hour and the weather the map is drawn in, on this PC (kDayCycle, kWeatherAuto and the others of game/sky.h).
 	int dayNight = 0, weather = 0;
+	// [Map] WeatherTest: the automatic weather shows all it has every few minutes, to try it. Only in the file: it is not in Options.
+	bool weatherTest = false;
 
 	bool modOverrides = true;
 

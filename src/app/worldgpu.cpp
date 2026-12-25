@@ -55,6 +55,9 @@ struct OwnedConstants {
 struct WeatherConstants {
 	float at[4], what[4], light[4], size[4];
 };
+struct BoltConstants {
+	float foot[4], size[4];
+};
 static_assert(sizeof(WeatherConstants) <= sizeof(SpriteConstants), "they share the sprites' buffer");
 
 template <class T> void SafeRelease(T *&p)
@@ -68,8 +71,8 @@ template <class T> void SafeRelease(T *&p)
 struct Resources {
 	bool tried = false, ok = false;
 	ID3D11Device *dev = nullptr;
-	ID3D11VertexShader *quadVs = nullptr, *stripVs = nullptr, *spriteVs = nullptr, *seenVs = nullptr, *fogVs = nullptr, *routeVs = nullptr, *dotVs = nullptr, *zoneVs = nullptr, *armyVs = nullptr, *closeVs = nullptr, *foamVs = nullptr, *lightVs = nullptr, *shadeVs = nullptr, *weatherVs = nullptr;
-	ID3D11PixelShader *quadPs = nullptr, *stripPs = nullptr, *spritePs = nullptr, *seenPs = nullptr, *fogPs = nullptr, *routePs = nullptr, *dotPs = nullptr, *zonePs = nullptr, *armyPs = nullptr, *closePs = nullptr, *foamPs = nullptr, *lightPs = nullptr, *shadePs = nullptr, *weatherPs = nullptr;
+	ID3D11VertexShader *quadVs = nullptr, *stripVs = nullptr, *spriteVs = nullptr, *seenVs = nullptr, *fogVs = nullptr, *routeVs = nullptr, *dotVs = nullptr, *zoneVs = nullptr, *armyVs = nullptr, *closeVs = nullptr, *foamVs = nullptr, *lightVs = nullptr, *shadeVs = nullptr, *weatherVs = nullptr, *boltVs = nullptr;
+	ID3D11PixelShader *quadPs = nullptr, *stripPs = nullptr, *spritePs = nullptr, *seenPs = nullptr, *fogPs = nullptr, *routePs = nullptr, *dotPs = nullptr, *zonePs = nullptr, *armyPs = nullptr, *closePs = nullptr, *foamPs = nullptr, *lightPs = nullptr, *shadePs = nullptr, *weatherPs = nullptr, *boltPs = nullptr;
 	ID3D11InputLayout *stripLayout = nullptr, *spriteLayout = nullptr, *seenLayout = nullptr, *routeLayout = nullptr, *zoneLayout = nullptr, *foamLayout = nullptr, *lightLayout = nullptr;
 	ID3D11Buffer *quadCb = nullptr, *spriteCb = nullptr, *seenCb = nullptr, *fogCb = nullptr, *ownedCb = nullptr;
 	ID3D11RasterizerState *scissor = nullptr;
@@ -186,6 +189,11 @@ const double kSecondsMost = 600;
 enum { kFallDrops = 0, kFallFlakes = 1, kFallSplashes = 2 };
 const float kDropsEvery = 600, kFlakesEvery = 330, kSplashesEvery = 1800;
 const float kFallMost = 24000;
+// How much the drops lean with no wind and with the hardest, how fast it takes the flakes, in pixels of the design a second, and how much it leans the
+// flames.
+const float kSlantStill = 0.07f, kSlantBlown = 0.55f, kFlakesBlown = 210, kFlamesBlown = 0.38f;
+// The light a flash adds to the map.
+const float kFlashLight[3] = {0.62f, 0.7f, 0.85f};
 
 struct Timing {
 	int64_t freq = 0, since = 0, total = 0, worst = 0;
@@ -334,6 +342,7 @@ void ReleaseAll()
 	SafeRelease(g.seenLayout);
 	SafeRelease(g.spriteLayout);
 	SafeRelease(g.stripLayout);
+	SafeRelease(g.boltPs);
 	SafeRelease(g.weatherPs);
 	SafeRelease(g.shadePs);
 	SafeRelease(g.lightPs);
@@ -348,6 +357,7 @@ void ReleaseAll()
 	SafeRelease(g.spritePs);
 	SafeRelease(g.stripPs);
 	SafeRelease(g.quadPs);
+	SafeRelease(g.boltVs);
 	SafeRelease(g.weatherVs);
 	SafeRelease(g.shadeVs);
 	SafeRelease(g.lightVs);
@@ -395,6 +405,7 @@ bool Create(ID3D11Device *dev)
 		{Shader::kLight, &g.lightVs, &g.lightPs},
 		{Shader::kShade, &g.shadeVs, &g.shadePs},
 		{Shader::kWeather, &g.weatherVs, &g.weatherPs},
+		{Shader::kBolt, &g.boltVs, &g.boltPs},
 	};
 	bool ok = true;
 	for (const auto &s : shaders) {
@@ -1214,6 +1225,7 @@ void DrawFires(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCam
 	c.look[0] = sky.night * (flames ? t.brightness : 1.0f);
 	c.look[1] = seconds;
 	c.look[2] = flames ? 1.0f : 0.0f;
+	c.look[3] = kFlamesBlown * sky.wind;
 	if (!SetConstants(ctx, g.spriteCb, &c, sizeof(c))) return;
 	const UINT stride = sizeof(WorldLight), offset = 0;
 	ctx->IASetInputLayout(g.lightLayout);
@@ -1235,7 +1247,8 @@ void DrawFires(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCam
 // picture as the target.
 bool DrawLight(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const WorldSky &sky, float seconds)
 {
-	if (!sky.Shades()) return false;
+	const float flash = t.lightning.flash;
+	if (!sky.Shades() && flash <= 0) return false;
 	WorldGpuTarget shrunk = t;
 	shrunk.bbW = std::max(1, t.bbW / kLightShrink);
 	shrunk.bbH = std::max(1, t.bbH / kLightShrink);
@@ -1246,7 +1259,8 @@ bool DrawLight(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCam
 	ID3D11ShaderResourceView *none = nullptr;
 	ctx->PSSetShaderResources(0, 1, &none);
 	ctx->PSSetShaderResources(kLightSlot, 1, &none);
-	const float ambient[4] = {sky.light[0] / 2, sky.light[1] / 2, sky.light[2] / 2, 1};
+	float ambient[4] = {0, 0, 0, 1};
+	for (int i = 0; i < 3; i++) ambient[i] = std::min((sky.light[i] + flash * kFlashLight[i]) / 2, 1.0f);
 	ctx->ClearRenderTargetView(g.lightRtv, ambient);
 	ctx->OMSetRenderTargets(1, &g.lightRtv, nullptr);
 	const D3D11_VIEWPORT vp = {0, 0, static_cast<float>(shrunk.bbW), static_cast<float>(shrunk.bbH), 0, 1};
@@ -1289,6 +1303,16 @@ void DrawFalling(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, WeatherConst
 	ctx->DrawInstanced(4, count, 0, 0);
 }
 
+// How far the wind has taken the flakes, in pixels of the design: it adds up, as each moment has its own wind.
+float Blown(float wind, float seconds)
+{
+	static float last = 0, blown = 0;
+	const float passed = seconds - last;
+	last = seconds;
+	if (passed > 0 && passed < 1) blown = std::fmod(blown + wind * kFlakesBlown * passed, 100000.0f);
+	return blown;
+}
+
 void DrawWeather(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, bool crisp, const WorldSky &sky, float seconds)
 {
 	if (!sky.Falls()) return;
@@ -1298,14 +1322,38 @@ void DrawWeather(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldC
 	c.at[0] = at[1];
 	c.at[1] = at[2];
 	c.at[2] = seconds;
+	c.at[3] = kSlantStill + (kSlantBlown - kSlantStill) * sky.wind;
 	c.what[1] = std::max(t.scale, 0.5f);
-	for (int i = 0; i < 3; i++) c.light[i] = sky.light[i] * t.brightness;
+	c.what[3] = Blown(sky.wind, seconds);
+	for (int i = 0; i < 3; i++) c.light[i] = std::min(sky.light[i] + 0.5f * t.lightning.flash, 1.2f) * t.brightness;
 	c.size[0] = static_cast<float>(t.bbW);
 	c.size[1] = static_cast<float>(t.bbH);
 	c.size[2] = at[0];
 	DrawFalling(ctx, t, c, kFallDrops, sky.rain, kDropsEvery, 1);
 	DrawFalling(ctx, t, c, kFallSplashes, sky.rain, kSplashesEvery, std::clamp((cam.z - kSplashesFromZ) / (kSplashesWholeZ - kSplashesFromZ), 0.0f, 1.0f));
 	DrawFalling(ctx, t, c, kFallFlakes, sky.snow, kFlakesEvery, 1);
+}
+
+void DrawBolt(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const RECT &map)
+{
+	const LightningNow &l = t.lightning;
+	if (l.bolt <= 0) return;
+	BoltConstants c = {};
+	c.foot[0] = t.marginX + (static_cast<float>(map.left) + l.x * static_cast<float>(map.right - map.left)) * t.scale;
+	c.foot[1] = t.marginY + (static_cast<float>(map.top) + l.y * static_cast<float>(map.bottom - map.top)) * t.scale;
+	c.foot[2] = l.bolt * t.brightness;
+	c.foot[3] = static_cast<float>(l.shape & 1023);
+	c.size[0] = static_cast<float>(t.bbW);
+	c.size[1] = static_cast<float>(t.bbH);
+	c.size[2] = std::max(t.scale, 0.5f);
+	if (!SetConstants(ctx, g.spriteCb, &c, sizeof(c))) return;
+	ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+	ctx->VSSetShader(g.boltVs, nullptr, 0);
+	ctx->PSSetShader(g.boltPs, nullptr, 0);
+	ctx->VSSetConstantBuffers(0, 1, &g.spriteCb);
+	ctx->PSSetConstantBuffers(0, 1, &g.spriteCb);
+	ctx->OMSetBlendState(g.premultiplied, nullptr, 0xffffffffu);
+	ctx->Draw(4, 0);
 }
 
 // The foam of the shores, at the frame of now.
@@ -2170,6 +2218,7 @@ bool WorldGpuDraw(ID3D11Device *dev, ID3D11DeviceContext *ctx, const WorldGpuTar
 		if (scene && scene->epoch == g.epoch) DrawInstances(ctx, t, cam, crisp, g.sprites, g.spriteCount, true, shown.back, 0, nullptr, 1, lit);
 		if (lit && scene && scene->epoch == g.epoch) DrawFires(ctx, t, cam, frame.sky, seconds, true);
 		DrawWeather(ctx, t, cam, crisp, frame.sky, seconds);
+		DrawBolt(ctx, t, frame.map);
 		if (frame.fogShaded || seen) DrawFog(ctx, t, cam, crisp, seen);
 		const bool fogged = frame.fogShaded && FogReady();
 		if (scene && scene->epoch == g.epoch) DrawZones(ctx, t, cam, crisp, true, fogged);

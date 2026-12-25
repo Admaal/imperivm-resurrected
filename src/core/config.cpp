@@ -248,7 +248,8 @@ void LoadConfig()
 	g_config.minimapRoutes = ini.Flag("Map", "MinimapRoutes", true);
 	g_config.unitRoutes = ini.Clamped("Map", "UnitRoutes", 0, 0, 2);
 	g_config.dayNight = ini.Clamped("Map", "DayNight", 0, 0, 2);
-	g_config.weather = ini.Clamped("Map", "Weather", 0, 0, 3);
+	g_config.weather = ini.Clamped("Map", "Weather", 0, 0, 4);
+	g_config.weatherTest = ini.Flag("Map", "WeatherTest", false);
 
 	g_config.modOverrides = ini.Flag("Mods", "Override", true);
 	if (!ParseLogLevel(ini.Text("Debug", "LogLevel", "info", kShortText), g_config.logLevel)) g_config.logLevel = kLogInfo;

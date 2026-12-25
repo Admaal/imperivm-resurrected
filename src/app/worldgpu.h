@@ -6,6 +6,7 @@
 
 #include <cstdint>
 
+#include "game/lightning.h"
 #include "game/worldcam.h"
 #include "game/worldzoom.h"
 
@@ -21,6 +22,8 @@ struct WorldGpuTarget {
 	int fw = 0, fh = 0;
 	float scale = 1, marginX = 0, marginY = 0;
 	float brightness = 1;
+	// The lightning there is now.
+	LightningNow lightning;
 };
 
 // The map view of `frame` is inside a picture of fw x fh.

@@ -4,12 +4,11 @@
 // The rain and the snow over the world, premultiplied: an instance a drop, a flake or a drop that breaks on the ground, with no buffer of
 // them: each finds its place from its number. They fall in pixels of the screen and go along with the land as the camera moves; what
 // leaves by one side comes in by the other.
-// at: the back-buffer point of the projected origin, and the seconds; what: which of them (kDrops...), how many back-buffer pixels one of
-// the design has, and how strong they are; light: what the hour leaves of each colour; size: the back buffer's.
+// at: the back-buffer point of the projected origin, the seconds and how much the wind leans the drops; what: which of them (kDrops...), how many back-buffer pixels one of
+// the design has, how strong they are and how far the wind has taken the flakes; light: what the hour leaves of each colour; size: the back buffer's.
 cbuffer Weather : register(b0) { float4 at; float4 what; float4 light; float4 size; };
 struct VOut { float4 pos : SV_Position; float2 p : TEXCOORD0; nointerpolation float4 look : TEXCOORD1; };
 static const float kDrops = 0, kFlakes = 1, kSplashes = 2;
-static const float kSlant = 0.16;
 float4 Dice(float2 n) {
 	float4 p = frac(n.xyxy * float4(0.1031, 0.1030, 0.0973, 0.1099));
 	p += dot(p, p.wzxy + 33.33);
@@ -32,8 +31,8 @@ VOut VS(uint vid : SV_VertexID, uint n : SV_InstanceID) {
 		float turn = floor(turns);
 		p.y = (turns - turn) * room.y;
 		// Each time it falls somewhere else.
-		p.x = frac(Dice(id + turn * 7.0).x + (land.x - p.y * kSlant) / room.x) * room.x;
-		float2 along = float2(-kSlant, 1) / length(float2(-kSlant, 1)), across = float2(along.y, -along.x);
+		p.x = frac(Dice(id + turn * 7.0).x + (land.x - p.y * at.w) / room.x) * room.x;
+		float2 along = float2(-at.w, 1) / length(float2(-at.w, 1)), across = float2(along.y, -along.x);
 		float wide = kind.z * px + 1;
 		corner = along * k.y * kind.x * 0.5 * px + across * k.x * wide;
 		o.p = float2(k.x * wide, k.y * 0.5 + 0.5);
@@ -43,7 +42,7 @@ VOut VS(uint vid : SV_VertexID, uint n : SV_InstanceID) {
 		uint of = n % 20;
 		float2 kind = of == 0 ? float2(3.4, 66) : of < 4 ? float2(2.5, 48) : of < 10 ? float2(1.8, 35) : float2(1.3, 25);
 		float r = kind.x * (0.6 + 0.6 * d.z) * px;
-		float2 to = d.xy * room + land + float2(11 * sin(at.z * (0.4 + 0.5 * d.w) + d.x * 40), at.z * kind.y * (0.8 + 0.4 * d.w)) * px;
+		float2 to = d.xy * room + land + float2(11 * sin(at.z * (0.4 + 0.5 * d.w) + d.x * 40) - what.w, at.z * kind.y * (0.8 + 0.4 * d.w)) * px;
 		p = frac(to / room) * room;
 		corner = k * (r + 1);
 		o.p = corner;

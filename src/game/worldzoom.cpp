@@ -913,7 +913,7 @@ void SkyNow(WorldFrame &frame)
 	if (!ReadSkyFacts(f)) return;
 	const int bounds[4] = {g_cam.bounds.left, g_cam.bounds.top, g_cam.bounds.right, g_cam.bounds.bottom};
 	frame.clock = f.clock;
-	frame.sky = SkyAt(f.clock, f.season, SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight, GetConfig().weather);
+	frame.sky = SkyAt(f.clock, f.season, SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight, GetConfig().weather, GetConfig().weatherTest);
 }
 
 void Capture(bool now, float toZ)
