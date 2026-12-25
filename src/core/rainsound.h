@@ -4,7 +4,7 @@
 #pragma once
 #include <vector>
 
-// The sound of the rain, made here (the game has none): the murmur of the far drops and the soft pats of the near ones, for two speakers, one
+// The sound of the rain, made here (the game has none): the murmur of the far drops and the pats of the near ones, for two speakers, one
 // sample of each after the other. It goes round: its end leads to its beginning.
 std::vector<float> RainLoop(unsigned rate, float seconds);
 // How loud it is for how hard it rains (0 to 1) and the volume of the nature sounds (0 to 100).

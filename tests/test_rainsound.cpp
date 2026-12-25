@@ -36,18 +36,40 @@ void it_is_heard_and_never_clips()
 	CHECK(Loudness(0, Loop().size()) > 0.06f);
 }
 
-void it_is_soft()
+// How much there is of the tones round `hz`, in dB.
+double Tones(double hz)
 {
-	// What changes from one sample to the next is the hiss, and what stands far over the rest the taps: a player found both annoying.
-	double all = 0, hiss = 0;
-	float most = 0;
-	for (size_t i = 2; i < Loop().size(); i++) {
-		all += static_cast<double>(Loop()[i]) * Loop()[i];
-		hiss += static_cast<double>(Loop()[i] - Loop()[i - 2]) * (Loop()[i] - Loop()[i - 2]);
-		most = std::max(most, std::fabs(Loop()[i]));
+	const size_t window = 16384;
+	double power = 0;
+	for (size_t from = 0; from + window * 2 <= Loop().size(); from += window * 8) {
+		for (int n = -2; n <= 2; n++) {
+			const double w = 6.283185307 * hz * (1 + 0.04 * n) / kRate, turn = 2 * std::cos(w);
+			double one = 0, two = 0;
+			for (size_t i = 0; i < window; i++) {
+				const double shape = 0.5 - 0.5 * std::cos(6.283185307 * static_cast<double>(i) / window);
+				const double now = Loop()[from + i * 2] * shape + turn * one - two;
+				two = one;
+				one = now;
+			}
+			power += one * one + two * two - turn * one * two;
+		}
 	}
-	CHECK(all > 0 && std::sqrt(hiss / all) < 0.25);
-	CHECK(most < 6 * Loudness(0, Loop().size()));
+	return 10 * std::log10(std::max(power, 1e-12));
+}
+
+void it_sounds_as_the_rain_from_indoors()
+{
+	// The recording a player chose: even from 200 Hz to 1.3 kHz, hardly any rumble under it, and softer and softer over it.
+	const double body = (Tones(200) + Tones(400) + Tones(800) + Tones(1270)) / 4;
+	const struct { double hz, least, most; } wanted[] = {{63, -20, -4}, {200, -3, 3}, {400, -3, 3}, {800, -3, 3}, {1270, -3, 3}, {3200, -8, -3}, {8000, -16, -10}, {12800, -22, -15}};
+	for (const auto &w : wanted) CHECK(Tones(w.hz) - body >= w.least && Tones(w.hz) - body <= w.most);
+}
+
+void no_drop_stands_out()
+{
+	float most = 0;
+	for (float v : Loop()) most = std::max(most, std::fabs(v));
+	CHECK(!Loop().empty() && most < 10 * Loudness(0, Loop().size()));
 }
 
 void it_is_even()
@@ -100,7 +122,8 @@ int main()
 {
 	it_is_as_long_as_asked_in_two_channels();
 	it_is_heard_and_never_clips();
-	it_is_soft();
+	it_sounds_as_the_rain_from_indoors();
+	no_drop_stands_out();
 	it_is_even();
 	its_end_leads_to_its_beginning();
 	each_ear_hears_its_own_drops();
