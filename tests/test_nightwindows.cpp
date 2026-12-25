@@ -60,6 +60,21 @@ void the_setting_wins()
 	CHECK(always > 400 && always < 900 && Lit(kDayMs, false, kNightAlways) == always);
 }
 
+void windows_follow_the_day()
+{
+	bool same = true;
+	int lit = 0;
+	for (uint32_t i = 0; i < 200; i++) {
+		for (uint32_t at = kDayMs; at < kWholeDayMs; at += 2000) {
+			const uint32_t dice = i * 2654435761u;
+			const float usual = WindowLight(at, kDayCycle, false, dice);
+			same = same && WindowLight(at / 2, kDayCycle, false, dice, kDayShort) == usual && WindowLight(at * 2, kDayCycle, false, dice, kDayLong) == usual;
+			lit += usual > 0;
+		}
+	}
+	CHECK(same && lit > 1000);
+}
+
 void every_house_has_its_own()
 {
 	std::set<std::string> seen;
@@ -80,6 +95,7 @@ int main()
 	windows_go_out_towards_dawn();
 	a_window_keeps_its_hours();
 	the_setting_wins();
+	windows_follow_the_day();
 	every_house_has_its_own();
 	return test::Summary("nightwindows");
 }

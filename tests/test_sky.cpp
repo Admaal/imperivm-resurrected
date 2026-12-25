@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <vector>
 
 #include "game/sky.h"
 
@@ -126,27 +128,61 @@ void rain_is_the_exception()
 	CHECK(shortest != UINT32_MAX && shortest >= 5 * kMinute);
 }
 
-void trying_shows_it_soon_where_it_belongs()
+// When each shower of `minutes` of a match starts, in ms.
+std::vector<uint32_t> Showers(int often, uint32_t seed, uint32_t minutes)
 {
-	for (uint32_t from : {0u, 7 * kMinute, 40 * kMinute}) {
-		int rains = 0, snows = 0, strikes = 0, dry = 0;
-		uint32_t last = 0;
-		bool wrong = false;
-		for (uint32_t at = from; at < from + 5 * kMinute; at += 500) {
-			const WorldSky green = SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherAuto, true), white = SkyAt(at, kSnowy, kSeed, kDayCycle, kWeatherAuto, true);
-			rains += green.rain > 0.9f;
-			snows += white.snow > 0.9f;
-			dry += !green.Falls() && !white.Falls();
-			wrong = wrong || green.snow > 0 || white.rain > 0 || white.strike;
-			strikes += green.strike && green.strike != last;
-			if (green.strike) last = green.strike;
-		}
-		CHECK(!wrong);
-		CHECK(rains > 200 && snows > 200 && dry > 80);
-		CHECK(strikes >= 6);
+	std::vector<uint32_t> starts;
+	float before = 0;
+	for (uint32_t at = 0; at < minutes * kMinute; at += 2000) {
+		const float rain = SkyAt(at, kSpring, seed, kDayCycle, kWeatherAuto, often).rain;
+		if (before == 0 && rain > 0) starts.push_back(at);
+		before = rain;
 	}
-	// It is only for the automatic one.
-	CHECK(!SkyAt(80000, kSpring, kSeed, kDayCycle, kWeatherNone, true).Falls());
+	return starts;
+}
+
+void it_falls_as_often_as_chosen()
+{
+	size_t showers[kOftenCount] = {};
+	uint32_t closest[kOftenCount], soonest = UINT32_MAX, latest = 0;
+	std::fill(std::begin(closest), std::end(closest), UINT32_MAX);
+	for (int often = 0; often < kOftenCount; often++) {
+		for (uint32_t seed = 0; seed < 60; seed++) {
+			const std::vector<uint32_t> starts = Showers(often, seed, 180);
+			showers[often] += starts.size();
+			for (size_t i = 1; i < starts.size(); i++) closest[often] = std::min(closest[often], starts[i] - starts[i - 1]);
+			if (often != kOftenMuch || starts.empty()) continue;
+			soonest = std::min(soonest, starts[0]);
+			latest = std::max(latest, starts[0]);
+		}
+	}
+	CHECK(showers[kOftenLittle] > 0 && showers[kOftenLittle] * 3 < showers[kOftenNormal] * 2 && showers[kOftenNormal] * 3 < showers[kOftenMuch] * 2);
+	CHECK(closest[kOftenLittle] >= 20 * kMinute && closest[kOftenNormal] >= 8 * kMinute && closest[kOftenMuch] >= 8 * kMinute);
+	// No more than one each half an hour, each quarter, or each nine minutes.
+	CHECK(showers[kOftenLittle] <= 60 * 180 / 30 && showers[kOftenNormal] <= 60 * 180 / 15 && showers[kOftenMuch] == 60 * 180 / 9);
+	// With the most of it, every match has one soon.
+	CHECK(soonest >= 3 * kMinute && latest < 4 * kMinute);
+	// It is only for the automatic one, and what is not one of them is the usual.
+	CHECK(!SkyAt(5 * kMinute, kSpring, kSeed, kDayCycle, kWeatherNone, kOftenMuch).Falls());
+	CHECK(Same(SkyAt(5 * kMinute, kSpring, kSeed, kDayCycle, kWeatherAuto, 77), Auto(5 * kMinute)));
+}
+
+void a_day_lasts_as_chosen()
+{
+	const auto sky = [](uint32_t at, int length) { return SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherNone, kOftenNormal, length); };
+	bool same = true, rains = true, wet = false;
+	for (uint32_t at = 0; at < 8 * kWholeDayMs; at += 1000) {
+		same = same && Same(sky(at, kDayShort), Clear(at * 2)) && Same(sky(at * 2, kDayLong), Clear(at)) && Same(sky(at, kDayNormal), Clear(at));
+		// What falls comes at its own time, however long the day is.
+		const WorldSky usual = Auto(at), quick = SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherAuto, kOftenNormal, kDayShort);
+		rains = rains && usual.rain == quick.rain && usual.wind == quick.wind && usual.strike == quick.strike;
+		wet = wet || usual.rain > 0;
+	}
+	CHECK(same);
+	CHECK(rains && wet);
+	// After many hours of match too.
+	CHECK(DayClock(4000000000u, kDayShort) < kWholeDayMs && DayClock(4000000000u, kDayLong) < kWholeDayMs);
+	CHECK(SkyAt(5 * kMinute, kSpring, kSeed, kDayCycle, kWeatherNone, kOftenNormal, kDayShort).night == 1);
 }
 
 void snow_in_view()
@@ -205,8 +241,8 @@ void no_lightning_over_snow()
 	int green = 0;
 	bool white = false;
 	for (uint32_t at = 0; at < 20 * kMinute; at += 500) {
-		green += SkyAt(at, 0.2f, kSeed, kDayCycle, kWeatherAuto, true).strike != 0;
-		white = white || SkyAt(at, 0.8f, kSeed, kDayCycle, kWeatherAuto, true).strike;
+		green += SkyAt(at, 0.2f, kSeed, kDayCycle, kWeatherAuto, kOftenMuch).strike != 0;
+		white = white || SkyAt(at, 0.8f, kSeed, kDayCycle, kWeatherAuto, kOftenMuch).strike;
 	}
 	CHECK(green > 100);
 	CHECK(!white);
@@ -281,7 +317,9 @@ void starts_clear()
 {
 	bool clear = true, later = false;
 	for (uint32_t seed = 0; seed < 200; seed++) {
-		for (uint32_t at = 0; at <= 2 * kMinute; at += 1000) clear = clear && !Auto(at, kSpring, seed).Falls();
+		for (int often = 0; often < kOftenCount; often++) {
+			for (uint32_t at = 0; at <= 2 * kMinute; at += 1000) clear = clear && !SkyAt(at, kSpring, seed, kDayCycle, kWeatherAuto, often).Falls();
+		}
 		for (uint32_t at = 2 * kMinute; at < 10 * kMinute; at += 1000) later = later || Auto(at, kSpring, seed).Falls();
 	}
 	CHECK(clear);
@@ -293,10 +331,10 @@ void weather_fades()
 	// It never comes nor goes in less than half a minute, and it does come whole.
 	uint32_t from = 0, quickest = UINT32_MAX;
 	float hardest = 0;
-	for (uint32_t seed = 0; seed < 40; seed++) {
+	for (uint32_t seed = 0; seed < 60; seed++) {
 		float before = 0;
 		for (uint32_t at = 0; at < 60 * kMinute; at += 500) {
-			const float rain = Auto(at, kSpring, seed).rain;
+			const float rain = SkyAt(at, kSpring, seed, kDayCycle, kWeatherAuto, static_cast<int>(seed % kOftenCount)).rain;
 			if (before == 0 && rain > 0) from = at;
 			if (before < 0.6f && rain >= 0.6f) quickest = std::min(quickest, at - from);
 			hardest = std::max(hardest, rain);
@@ -340,7 +378,8 @@ int main()
 	same_clock_same_sky();
 	winter_snows_the_rest_rains();
 	rain_is_the_exception();
-	trying_shows_it_soon_where_it_belongs();
+	it_falls_as_often_as_chosen();
+	a_day_lasts_as_chosen();
 	snow_in_view();
 	it_falls_as_the_ground_is();
 	no_lightning_over_snow();

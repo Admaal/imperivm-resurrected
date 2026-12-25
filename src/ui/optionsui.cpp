@@ -238,6 +238,8 @@ void SetExtras(Values &v, const Config &c)
 	v.combos[kUnitRoutes] = c.unitRoutes;
 	v.combos[kDayNight] = c.dayNight;
 	v.combos[kWeather] = c.weather;
+	v.combos[kWeatherOften] = c.weatherOften;
+	v.combos[kDayLength] = c.dayLength;
 	v.checks[kWeatherEffects] = c.weatherEffects;
 	v.checks[kBurningBuildings] = c.burningBuildings;
 	v.checks[kPauseInBackground] = c.pauseInBackground;
@@ -303,7 +305,7 @@ void CopyExtras(Values &to, const Values &from)
 	for (int id : {kPauseInBackground, kHealthBarHeroes, kChatBadges, kMatchFoundSound, kAlertFront, kAllyColors, kRespawnTimers, kOwnerOutlines, kMinimap, kMinimapRoutes, kLiveMap, kWeatherEffects, kBurningBuildings}) CopyId(to.checks, from.checks, id);
 	CopyId(to.combos, from.combos, kHealthBars);
 	CopyId(to.combos, from.combos, kAllyPalette);
-	for (int id : {kUnitRoutes, kDayNight, kWeather, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
+	for (int id : {kUnitRoutes, kDayNight, kDayLength, kWeather, kWeatherOften, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
 	CopyDisplayExtras(to, from);
 	CopyId(to.scrolls, from.scrolls, kZoomSpeed);
 	for (int id : kSoundScrolls) CopyId(to.scrolls, from.scrolls, id);
@@ -543,8 +545,11 @@ void CommitExtras(const Values &v)
 	c.weatherEffects = CheckOr(v, kWeatherEffects, c.weatherEffects);
 	c.burningBuildings = CheckOr(v, kBurningBuildings, c.burningBuildings);
 	const auto dayNight = v.combos.find(kDayNight), weather = v.combos.find(kWeather);
+	const auto often = v.combos.find(kWeatherOften), dayLength = v.combos.find(kDayLength);
 	if (dayNight != v.combos.end()) c.dayNight = std::clamp(dayNight->second, 0, kDayNightCount - 1);
 	if (weather != v.combos.end()) c.weather = std::clamp(weather->second, 0, kWeatherCount - 1);
+	if (often != v.combos.end()) c.weatherOften = std::clamp(often->second, 0, kOftenCount - 1);
+	if (dayLength != v.combos.end()) c.dayLength = std::clamp(dayLength->second, 0, kDayLengthCount - 1);
 	c.zoomSpeed = std::clamp(ScrollOr(v, kZoomSpeed, c.zoomSpeed), 50, 200);
 	c.pauseInBackground = CheckOr(v, kPauseInBackground, c.pauseInBackground);
 	c.chatBadges = CheckOr(v, kChatBadges, c.chatBadges);

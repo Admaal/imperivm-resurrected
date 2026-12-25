@@ -103,8 +103,8 @@ struct Config {
 	bool weatherEffects = true;
 	// [Map] BurningBuildings: the fires of the buildings that are hit are drawn by the mod, with their light (game/nightfires.h).
 	bool burningBuildings = true;
-	// [Map] WeatherTest: the automatic weather shows all it has every few minutes, to try it. Only in the file: it is not in Options.
-	bool weatherTest = false;
+	// [Map] WeatherOften and DayLength: how often the automatic weather has something and how long a day of the match lasts (game/sky.h).
+	int weatherOften = 1, dayLength = 1;
 
 	bool modOverrides = true;
 

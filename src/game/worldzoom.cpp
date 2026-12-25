@@ -931,7 +931,7 @@ void SkyNow(WorldFrame &frame, const WorldCamSample &cam)
 	const int bounds[4] = {g_cam.bounds.left, g_cam.bounds.top, g_cam.bounds.right, g_cam.bounds.bottom};
 	frame.clock = f.clock;
 	frame.sky = SkyAt(f.clock, SnowyNow(cam), SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight,
-		GetConfig().weatherEffects ? GetConfig().weather : kWeatherNone, GetConfig().weatherTest);
+		GetConfig().weatherEffects ? GetConfig().weather : kWeatherNone, GetConfig().weatherOften, GetConfig().dayLength);
 }
 
 void Capture(bool now, float toZ)

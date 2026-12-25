@@ -251,7 +251,8 @@ void LoadConfig()
 	g_config.weather = ini.Clamped("Map", "Weather", 0, 0, 3);
 	g_config.weatherEffects = ini.Flag("Map", "WeatherEffects", true);
 	g_config.burningBuildings = ini.Flag("Map", "BurningBuildings", true);
-	g_config.weatherTest = ini.Flag("Map", "WeatherTest", false);
+	g_config.weatherOften = ini.Clamped("Map", "WeatherOften", 1, 0, 2);
+	g_config.dayLength = ini.Clamped("Map", "DayLength", 1, 0, 2);
 
 	g_config.modOverrides = ini.Flag("Mods", "Override", true);
 	if (!ParseLogLevel(ini.Text("Debug", "LogLevel", "info", kShortText), g_config.logLevel)) g_config.logLevel = kLogInfo;
@@ -372,7 +373,9 @@ void SaveConfig()
 	ini.WriteFlag("Map", "MinimapRoutes", g_config.minimapRoutes);
 	ini.WriteNumber("Map", "UnitRoutes", g_config.unitRoutes);
 	ini.WriteNumber("Map", "DayNight", g_config.dayNight);
+	ini.WriteNumber("Map", "DayLength", g_config.dayLength);
 	ini.WriteNumber("Map", "Weather", g_config.weather);
+	ini.WriteNumber("Map", "WeatherOften", g_config.weatherOften);
 	ini.WriteFlag("Map", "WeatherEffects", g_config.weatherEffects);
 	ini.WriteFlag("Map", "BurningBuildings", g_config.burningBuildings);
 	ini.WriteFlag("Game", "CrashFix", g_config.crashFix);

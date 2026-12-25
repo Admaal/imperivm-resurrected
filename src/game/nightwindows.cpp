@@ -5,8 +5,6 @@
 
 #include <algorithm>
 
-#include "game/sky.h"
-
 namespace {
 // The lamp takes this long to be lit and to go out.
 const float kLitInMs = 1500;
@@ -53,7 +51,7 @@ const std::vector<NightHouse> &NightHouses()
 	return houses;
 }
 
-float WindowLight(uint32_t clock, int dayNight, bool late, uint32_t dice)
+float WindowLight(uint32_t clock, int dayNight, bool late, uint32_t dice, int dayLength)
 {
 	if (dayNight == kDayAlways) return 0;
 	dice = (dice ^ dice >> 15) * 2246822519u;
@@ -64,7 +62,7 @@ float WindowLight(uint32_t clock, int dayNight, bool late, uint32_t dice)
 	// With the night always on, the middle of it.
 	uint32_t at = kDuskMs + kNightMs / 3;
 	if (dayNight != kNightAlways) {
-		at = clock % kWholeDayMs;
+		at = DayClock(clock, dayLength);
 		if (at < kDayMs) return 0;
 		at -= kDayMs;
 	}

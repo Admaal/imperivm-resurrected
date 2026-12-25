@@ -12,6 +12,10 @@
 // Config::dayNight and Config::weather.
 enum { kDayCycle = 0, kDayAlways = 1, kNightAlways = 2, kDayNightCount = 3 };
 enum { kWeatherAuto = 0, kWeatherRain = 1, kWeatherSnow = 2, kWeatherStorm = 3, kWeatherCount = 4 };
+// Config::weatherOften, for the automatic one: at most one shower each half an hour or each quarter, or one each nine minutes.
+enum { kOftenLittle = 0, kOftenNormal = 1, kOftenMuch = 2, kOftenCount = 3 };
+// Config::dayLength: half of kWholeDayMs, that, or twice as long.
+enum { kDayShort = 0, kDayNormal = 1, kDayLong = 2, kDayLengthCount = 3 };
 // Not one to choose: what there is with the weather effects off.
 constexpr int kWeatherNone = kWeatherCount;
 
@@ -64,8 +68,11 @@ struct WorldSky {
 float SkyBrightness(const WorldSky &sky);
 
 // The sky at `clock` of a match (ms). Of what falls, `snowy` is snow (SnowOf the land in view) and the rest is rain: when it falls, and how hard,
-// is the same for everybody. `seed` (SkySeed) tells the weather of one match from another's. With `often` (Config::weatherTest) the automatic weather has something every minute or two, to try it.
-WorldSky SkyAt(uint32_t clock, float snowy, uint32_t seed, int dayNight, int weather, bool often = false);
+// is the same for everybody. `seed` (SkySeed) tells the weather of one match from another's. The length of the
+// day changes the hour alone: what falls comes when it would.
+WorldSky SkyAt(uint32_t clock, float snowy, uint32_t seed, int dayNight, int weather, int often = kOftenNormal, int dayLength = kDayNormal);
+// The hour at `clock`: how many ms into a day of kWholeDayMs it is.
+uint32_t DayClock(uint32_t clock, int dayLength);
 
 // `bounds` are the map's projected ones; `races` the players'.
 uint32_t SkySeed(const int bounds[4], const int *races, int count);

@@ -2496,11 +2496,11 @@ uint64_t FrontKey(size_t first)
 // The windows of a house at (px, py) that are lit at this `clock`.
 template <class Push> void LightWindows(const NightHouse &house, int px, int py, uint32_t clock, const Push &push)
 {
-	const int dayNight = GetConfig().dayNight;
+	const int dayNight = GetConfig().dayNight, dayLength = GetConfig().dayLength;
 	uint32_t dice = static_cast<uint32_t>(px) * 2654435761u ^ static_cast<uint32_t>(py) * 40503u;
 	for (const HouseWindow &w : house.windows) {
 		dice = dice * 1664525u + 1013904223u;
-		const float light = WindowLight(clock, dayNight, house.late, dice);
+		const float light = WindowLight(clock, dayNight, house.late, dice, dayLength);
 		if (light <= 0) continue;
 		WorldSprite s;
 		s.kind = kSpriteWindow;
