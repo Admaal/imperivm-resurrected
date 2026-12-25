@@ -116,6 +116,8 @@ char *__fastcall HookAllocChannels(void *music, void *edx, unsigned type, unsign
 	return g_origAllocChannels(music, edx, type, count);
 }
 
+int SoundNatureNow() { return SoundNatureVolume(GetConfig().natureVolume, g_effectsVolume); }
+
 void SoundLevelsApply()
 {
 	ApplyLevels();

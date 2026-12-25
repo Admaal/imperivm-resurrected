@@ -26,6 +26,7 @@
 #include "core/guard.h"
 #include "core/log.h"
 #include "core/perfstats.h"
+#include "core/rainsound.h"
 #include "core/sysinfo.h"
 #include "hooks/displaymode.h"
 #include "game/allycolors.h"
@@ -56,6 +57,8 @@
 #include "ui/spectatorpov.h"
 #include "ui/uikit.h"
 #include "hooks/media.h"
+#include "hooks/audio.h"
+#include "hooks/dmshim.h"
 #include "app/overlay.h"
 #include "game/cheats.h"
 #include "game/loadcurtain.h"
@@ -711,6 +714,8 @@ bool CoversGameScreen(const UiNeeds &n)
 // the mod's screen has gone. The picture on screen is the last one the mod drew until another screen of the mod draws, or the game
 // has drawn twice since (its new screen, whatever covers it), and never longer than this.
 const DWORD kHandOverMaxMs = 1500;
+// A match whose clock has not moved for this long is paused.
+const DWORD kStillMs = 1000;
 const int kHandOverGameFrames = 2;
 
 UiNeeds QueryUiNeeds()
@@ -801,6 +806,20 @@ bool MakeGpuAgain(Gpu &g, GpuHealth &health, HRESULT shown)
 	return true;
 }
 
+// How loud the rain on screen sounds: nothing without a match, nor while it stands still.
+float RainHeard(const WorldFrame *world)
+{
+	static unsigned tick = 0;
+	static DWORD movedAt = 0;
+	if (!world || world->sky.rain <= 0) return 0;
+	const DWORD now = GetTickCount();
+	if (world->clock != tick) {
+		tick = world->clock;
+		movedAt = now;
+	}
+	return now - movedAt < kStillMs ? RainGain(world->sky.rain, SoundNatureNow()) : 0;
+}
+
 DWORD WINAPI RenderThread(LPVOID)
 {
 	Gpu gpu;
@@ -839,6 +858,7 @@ DWORD WINAPI RenderThread(LPVOID)
 	bool gaveUp = false, placed = true;
 	const auto drawPicture = [&](const WorldFrame *world, const WorldCamSample &cam) {
 		placed = PlaceImage(gpu, fw, fh);
+		RainSoundSet(RainHeard(world));
 		if (!world) DrawImage(gpu);
 		else if (DrawWorldImage(gpu, fw, fh, *world, WorldZoomShown(cam, WorldCamNow()), cam)) WorldZoomNoteWorldDrawn();
 	};
@@ -865,6 +885,7 @@ DWORD WINAPI RenderThread(LPVOID)
 			bool newFrame = TakeNewFrame(video, wasVideo, local, fw, fh);
 			wasVideo = video;
 			if (MediaMovieShowing()) {
+				RainSoundSet(0);
 				if (!movieBlack) {
 					// A movie can already be on screen on the first pass, before the target exists.
 					FitBackBuffer(gpu);
@@ -880,6 +901,7 @@ DWORD WINAPI RenderThread(LPVOID)
 			}
 			movieBlack = false;
 			if (!video && LoadCurtainUp()) {
+				RainSoundSet(0);
 				// The land drawn for the match goes to the card as it comes, so it does not pile up.
 				WorldGpuPump(gpu.dev, gpu.ctx);
 				gpu.ctx->Flush();

@@ -7,6 +7,8 @@
 void InstallSoundLevels(bool knownExe);
 // Applies the sound settings again after they change. Game thread.
 void SoundLevelsApply();
+// The volume of the nature sounds, 1 to 100.
+int SoundNatureNow();
 void AudioSetBackgroundMute(bool mute);
 // While a call to the player sounds: the background mute does not silence it. Every true is followed by a false. Not on the window's
 // thread: it goes through the process' audio sessions.

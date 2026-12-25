@@ -16,6 +16,7 @@
 #include "miniaudio.h"
 #include "core/config.h"
 #include "core/playeralert.h"
+#include "core/rainsound.h"
 #include "hooks/dmshim.h"
 #include "core/log.h"
 #include "hooks/gamefiles.h"
@@ -837,4 +838,59 @@ void SoundSamplePlay(int key, const std::vector<uint8_t> &wav, float volume, int
 	ma_sound_set_stop_time_in_milliseconds(&s.snd, ~static_cast<ma_uint64>(0));
 	if (maxMs > 0) ma_sound_set_stop_time_with_fade_in_milliseconds(&s.snd, ma_engine_get_time_in_milliseconds(&g_engine) + maxMs, 300);
 	ma_sound_start(&s.snd);
+}
+
+namespace {
+struct RainSound {
+	ma_audio_buffer buf;
+	ma_sound snd;
+	bool tried = false, ready = false;
+	float volume = 0;
+};
+RainSound g_rain;
+const float kRainLoopSeconds = 9;
+const ma_uint64 kRainFadeMs = 900;
+// A change smaller than this waits for the next one, and so does one less than this many ms after the last: each starts a fade of its own.
+const float kRainStep = 0.02f;
+const DWORD kRainEveryMs = 250;
+
+bool MakeRain()
+{
+	if (g_rain.tried) return g_rain.ready;
+	g_rain.tried = true;
+	const std::vector<float> loop = RainLoop(ma_engine_get_sample_rate(&g_engine), kRainLoopSeconds);
+	const ma_audio_buffer_config cfg = ma_audio_buffer_config_init(ma_format_f32, 2, loop.size() / 2, loop.data(), nullptr);
+	if (loop.empty() || ma_audio_buffer_init_copy(&cfg, &g_rain.buf) != MA_SUCCESS) {
+		LogE("audio", "the sound of the rain could not be made");
+		return false;
+	}
+	if (ma_sound_init_from_data_source(&g_engine, &g_rain.buf, MA_SOUND_FLAG_NO_SPATIALIZATION, nullptr, &g_rain.snd) != MA_SUCCESS) {
+		ma_audio_buffer_uninit(&g_rain.buf);
+		LogE("audio", "the sound of the rain cannot be played");
+		return false;
+	}
+	ma_sound_set_looping(&g_rain.snd, MA_TRUE);
+	g_rain.ready = true;
+	return true;
+}
+}
+
+void RainSoundSet(float volume)
+{
+	static DWORD changed = 0;
+	volume = std::clamp(volume, 0.0f, 1.0f);
+	const DWORD now = GetTickCount();
+	const bool ends = volume == 0 && g_rain.volume > 0;
+	if (volume == g_rain.volume || (!ends && std::fabs(volume - g_rain.volume) < kRainStep) || (!ends && now - changed < kRainEveryMs)) return;
+	std::lock_guard<std::mutex> lock(g_uiMx);
+	if (!g_engineReady || !MakeRain()) return;
+	changed = now;
+	if (volume > 0 && !ma_sound_is_playing(&g_rain.snd)) {
+		ma_sound_set_fade_in_milliseconds(&g_rain.snd, 0, volume, kRainFadeMs);
+		ma_sound_start(&g_rain.snd);
+	}
+	else {
+		ma_sound_set_fade_in_milliseconds(&g_rain.snd, -1, volume, kRainFadeMs);
+	}
+	g_rain.volume = volume;
 }

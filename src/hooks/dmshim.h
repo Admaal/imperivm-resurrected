@@ -18,6 +18,8 @@ void UiSoundPlay(int kind);
 // The sample `key` (0 to 5), the bytes of a .wav that stay the same for it, heard at `volume` (0 to 1): a sound already playing only
 // changes its volume. Cut, fading, after `maxMs` when above 0.
 void SoundSamplePlay(int key, const std::vector<uint8_t> &wav, float volume, int maxMs);
+// The sound of the rain (core/rainsound.h), at `volume` (0 to 1) from now on: it comes, changes and goes little by little.
+void RainSoundSet(float volume);
 bool DmShimPausePath(void *path, bool pause);
 // Whether the game's sound goes through miniaudio (the modern audio).
 bool DmShimReady();

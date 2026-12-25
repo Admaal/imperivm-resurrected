@@ -907,12 +907,13 @@ bool ReadSkyFacts(SkyFacts &f)
 }
 
 // The sky of the match as this computer draws it; the light of day when it cannot be read.
-WorldSky SkyNow()
+void SkyNow(WorldFrame &frame)
 {
 	SkyFacts f;
-	if (!ReadSkyFacts(f)) return WorldSky();
+	if (!ReadSkyFacts(f)) return;
 	const int bounds[4] = {g_cam.bounds.left, g_cam.bounds.top, g_cam.bounds.right, g_cam.bounds.bottom};
-	return SkyAt(f.clock, f.season, SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight, GetConfig().weather);
+	frame.clock = f.clock;
+	frame.sky = SkyAt(f.clock, f.season, SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight, GetConfig().weather);
 }
 
 void Capture(bool now, float toZ)
@@ -959,7 +960,7 @@ void Capture(bool now, float toZ)
 	frame->bounds = g_cam.bounds;
 	frame->scene = g_lastScene;
 	frame->water = WorldTerrainWaterNow();
-	frame->sky = SkyNow();
+	SkyNow(*frame);
 	frame->fogShaded = WorldFogShaded();
 	if (minimap) {
 		frame->minimap = g_mini.at;
