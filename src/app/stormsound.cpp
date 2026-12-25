@@ -10,12 +10,12 @@
 
 #include "app/stormsound.h"
 
+#include "core/config.h"
 #include "core/log.h"
 #include "core/rainsound.h"
 #include "core/thunder.h"
 #include "core/weathersound.h"
 #include "core/winpath.h"
-#include "hooks/audio.h"
 #include "hooks/dmshim.h"
 #include "mods/pak.h"
 #include "ui/gamesprites.h"
@@ -63,16 +63,16 @@ DWORD WINAPI Prepare(LPVOID)
 void StormSoundStep(const WorldSky *sky, const ThunderCall &thunder)
 {
 	static bool prepared = false, silent = true;
-	const int nature = SoundNatureNow();
-	const bool heard = sky && nature > 0;
+	const int volume = GetConfig().weatherVolume;
+	const bool heard = sky && volume > 0;
 	if (heard && !prepared && (sky->rain > 0 || sky->wind > 0)) {
 		prepared = true;
 		const HANDLE thread = CreateThread(nullptr, 0, &Prepare, nullptr, 0, nullptr);
 		if (thread) CloseHandle(thread);
 		else LogE("audio", "the sounds of the weather could not be prepared");
 	}
-	LoopSoundSet(kLoopRain, heard ? RainGain(sky->rain, nature) : 0);
-	LoopSoundSet(kLoopWind, heard ? WindGain(sky->wind, nature) : 0);
+	LoopSoundSet(kLoopRain, heard ? RainGain(sky->rain, volume) : 0);
+	LoopSoundSet(kLoopWind, heard ? WindGain(sky->wind, volume) : 0);
 	if (!heard) {
 		if (!silent) ShotSoundsFade();
 		silent = true;
@@ -82,5 +82,5 @@ void StormSoundStep(const WorldSky *sky, const ThunderCall &thunder)
 	if (thunder.loud <= 0) return;
 	const int kind = thunder.nearness > 0.77f ? 0 : thunder.nearness > 0.31f ? 1 : 2;
 	const float pitch = 0.92f + 0.16f * static_cast<float>(thunder.dice >> 9 & 255) / 255.0f;
-	ShotSoundPlay(kind * 2 + static_cast<int>(thunder.dice >> 3 & 1), thunder.loud * WeatherGain(nature), pitch);
+	ShotSoundPlay(kind * 2 + static_cast<int>(thunder.dice >> 3 & 1), thunder.loud * WeatherGain(volume), pitch);
 }

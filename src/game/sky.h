@@ -3,6 +3,7 @@
 // Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
 #pragma once
 #include <cstdint>
+#include <vector>
 
 // The hour and the weather over the map: only how this computer draws it (app/worldgpu.h). Nothing of the match depends on them, and units
 // see as far by night as by day. They come from what every computer of a match has alike (its clock, its season, its map and the players'
@@ -10,10 +11,16 @@
 
 // Config::dayNight and Config::weather.
 enum { kDayCycle = 0, kDayAlways = 1, kNightAlways = 2, kDayNightCount = 3 };
-enum { kWeatherAuto = 0, kWeatherClear = 1, kWeatherRain = 2, kWeatherSnow = 3, kWeatherStorm = 4, kWeatherCount = 5 };
+enum { kWeatherAuto = 0, kWeatherRain = 1, kWeatherSnow = 2, kWeatherStorm = 3, kWeatherCount = 4 };
+// Not one to choose: what there is with the weather effects off.
+constexpr int kWeatherNone = kWeatherCount;
 
 // The game's number for the winter.
 constexpr int kSeasonWinter = 3;
+// The game's kinds of land with snow on them (terrains.xml), which a map of any season may have.
+constexpr int kFirstSnowyLand = 21, kLastSnowyLand = 32;
+// Whether it snows on a map, instead of raining: in its winter, or when much of its land is under snow. `types` are the kinds of its land.
+bool SnowyMap(int season, const std::vector<uint8_t> &types);
 
 // A day of the match, from its morning: the light of day, the dusk, the night and the dawn, in ms of its clock.
 constexpr uint32_t kDayMs = 8 * 60000, kDuskMs = 2 * 60000, kNightMs = 4 * 60000, kDawnMs = 2 * 60000;
@@ -39,9 +46,10 @@ struct WorldSky {
 // How bright a light is to the eye, 1 being the day's.
 float SkyBrightness(const WorldSky &sky);
 
-// The sky at `clock` of a match (ms). `season` is the game's number; `seed` (SkySeed) tells the weather of one match from another's. With
-// `often` (Config::weatherTest) the automatic weather shows a storm and a snowfall every five minutes, whatever the season, to try them.
-WorldSky SkyAt(uint32_t clock, int season, uint32_t seed, int dayNight, int weather, bool often = false);
+// The sky at `clock` of a match (ms). It snows on a map that is `snowy` (SnowyMap) and it rains on the rest;
+// `seed` (SkySeed) tells the weather of one match from another's. With
+// `often` (Config::weatherTest) the automatic weather has something every minute or two, to try it.
+WorldSky SkyAt(uint32_t clock, bool snowy, uint32_t seed, int dayNight, int weather, bool often = false);
 
 // `bounds` are the map's projected ones; `races` the players'.
 uint32_t SkySeed(const int bounds[4], const int *races, int count);

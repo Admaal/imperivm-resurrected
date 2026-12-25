@@ -804,7 +804,7 @@ struct Sample {
 	bool ready = false;
 	DWORD started = 0;
 };
-constexpr int kSamples = 6;
+constexpr int kSamples = 7;
 Sample g_samples[kSamples];
 }
 

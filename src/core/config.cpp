@@ -206,6 +206,7 @@ void LoadConfig()
 	g_config.masterVolume = ini.Clamped("Sound", "MasterVolume", 100, 0, 100);
 	g_config.natureVolume = ini.Number("Sound", "NatureVolume", -1);
 	if (g_config.natureVolume < 1 || g_config.natureVolume > 100) g_config.natureVolume = -1;
+	g_config.weatherVolume = ini.Clamped("Sound", "WeatherVolume", 60, 0, 100);
 	g_config.conversationVolume = ini.Number("Sound", "ConversationVolume", 50);
 	if (g_config.conversationVolume < 1 || g_config.conversationVolume > 100) g_config.conversationVolume = 50;
 	g_config.outputDevice = ini.Text("Sound", "OutputDevice", "", kDeviceText);
@@ -247,7 +248,8 @@ void LoadConfig()
 	g_config.minimapRoutes = ini.Flag("Map", "MinimapRoutes", true);
 	g_config.unitRoutes = ini.Clamped("Map", "UnitRoutes", 0, 0, 2);
 	g_config.dayNight = ini.Clamped("Map", "DayNight", 0, 0, 2);
-	g_config.weather = ini.Clamped("Map", "Weather", 0, 0, 4);
+	g_config.weather = ini.Clamped("Map", "Weather", 0, 0, 3);
+	g_config.weatherEffects = ini.Flag("Map", "WeatherEffects", true);
 	g_config.weatherTest = ini.Flag("Map", "WeatherTest", false);
 
 	g_config.modOverrides = ini.Flag("Mods", "Override", true);
@@ -370,6 +372,7 @@ void SaveConfig()
 	ini.WriteNumber("Map", "UnitRoutes", g_config.unitRoutes);
 	ini.WriteNumber("Map", "DayNight", g_config.dayNight);
 	ini.WriteNumber("Map", "Weather", g_config.weather);
+	ini.WriteFlag("Map", "WeatherEffects", g_config.weatherEffects);
 	ini.WriteFlag("Game", "CrashFix", g_config.crashFix);
 	ini.WriteFlag("Mods", "Override", g_config.modOverrides);
 	ini.WriteFlag("Display", "ShowPerformance", g_config.showPerf);
@@ -402,6 +405,7 @@ void SaveConfig()
 	// Without the key, nature sounds follow the effects volume.
 	ini.WriteNumberOrRemove("Sound", "NatureVolume", g_config.natureVolume, g_config.natureVolume > 0);
 	ini.WriteNumber("Sound", "ConversationVolume", g_config.conversationVolume);
+	ini.WriteNumber("Sound", "WeatherVolume", g_config.weatherVolume);
 	ini.Write("Sound", "OutputDevice", g_config.outputDevice);
 	ini.WriteFlag("League", "ChatBadges", g_config.chatBadges);
 	ini.WriteFlag("League", "MatchFoundSound", g_config.matchFoundSound);

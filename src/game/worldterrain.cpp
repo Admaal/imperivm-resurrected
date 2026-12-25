@@ -24,6 +24,7 @@
 #include "core/log.h"
 #include "core/workers.h"
 #include "game/gamelayout.h"
+#include "game/sky.h"
 #include "game/landpaint.h"
 #include "game/worldhooks.h"
 
@@ -115,6 +116,7 @@ struct Build {
 	// It cannot be drawn (said why once).
 	bool off = false;
 	bool checked = false;
+	bool snowy = false;
 	// The strips are drawn by several threads; else by the game's RenderRect.
 	bool shared = false;
 	bool hooksSaid = false;
@@ -734,6 +736,17 @@ void Publish(const WorldTerrainLayout &layout)
 	g_queued = 0;
 }
 
+void NoteSnow(const void *terrain)
+{
+	Build &b = g_build;
+	int season = 0, cols = 0, rows = 0;
+	std::vector<uint8_t> types;
+	if (!CopyBytes(&season, static_cast<const char *>(b.game) + layout::kGameSeason, sizeof(season))) return;
+	if (!ReadGrid(terrain, kTerrainTypes, kTerrainTypesRow, cols, rows, types)) types.clear();
+	b.snowy = SnowyMap(season, types);
+	LogD("game", "zoom: it %s on this map", b.snowy ? "snows" : "rains");
+}
+
 void Start(const int bounds[4], void *game, void *map, void *terrain, int maxSide, int texelBytes, size_t budget)
 {
 	g_build = Build();
@@ -752,6 +765,7 @@ void Start(const int bounds[4], void *game, void *map, void *terrain, int maxSid
 	b.cols = (spanX + kTileW - 1) / kTileW;
 	b.rows = (spanY + kTileH - 1) / kTileH;
 	b.startedAt = b.reportAt = GetTickCount();
+	NoteSnow(terrain);
 	Publish(WorldTerrainLayout());
 	if (spanX < kTileW || spanY < 64 || b.cols <= 0 || b.rows <= 0) {
 		Off("the map's bounds are empty");
@@ -1364,6 +1378,8 @@ WorldWaterNow WorldTerrainWaterNow()
 	now.foam = static_cast<int>(moves % kFoamFrames);
 	return now;
 }
+
+bool WorldTerrainSnowy() { return g_build.snowy; }
 
 bool WorldTerrainWhole()
 {

@@ -27,7 +27,7 @@ const unsigned short kTypeAmbient = 2, kTypeAmbient2 = 8, kTypeConversation = 9,
 // finds none free and is not heard. kSoundTypeTable: 10 rows of 12 bytes (id at +0, the channels FindFreeChannel counts at +8).
 const unsigned short kUiChannels = 4;
 const int kSoundTypeRows = 10, kSoundTypeRowSize = 12, kSoundTypeChannels = 8;
-const int kOptNature = 5, kOptConversations = 7, kOptEffectsVolume = 10;
+const int kOptConversations = 7, kOptEffectsVolume = 10;
 
 typedef void(__cdecl *ApplySoundOptions_t)(int *options);
 typedef void(__fastcall *EnableType_t)(void *manager, void *edx, unsigned short type, int on);
@@ -37,8 +37,7 @@ typedef char *(__fastcall *AllocChannels_t)(void *music, void *edx, unsigned typ
 
 ApplySoundOptions_t g_origApplySound = nullptr;
 AllocChannels_t g_origAllocChannels = nullptr;
-std::atomic<int> g_effectsVolume{50};
-std::atomic<bool> g_natureOn{true};
+int g_effectsVolume = 50;
 bool g_conversationsOn = true, g_optionsSeen = false;
 
 void ApplyLevels()
@@ -61,7 +60,6 @@ void __cdecl HookApplySoundOptions(int *options)
 	g_origApplySound(options);
 	if (!options) return;
 	g_effectsVolume = options[kOptEffectsVolume] & 0xffff;
-	g_natureOn = options[kOptNature] != 0;
 	g_conversationsOn = options[kOptConversations] != 0;
 	g_optionsSeen = true;
 	ApplyLevels();
@@ -117,8 +115,6 @@ char *__fastcall HookAllocChannels(void *music, void *edx, unsigned type, unsign
 	}
 	return g_origAllocChannels(music, edx, type, count);
 }
-
-int SoundNatureNow() { return g_natureOn ? SoundNatureVolume(GetConfig().natureVolume, g_effectsVolume) : 0; }
 
 void SoundLevelsApply()
 {

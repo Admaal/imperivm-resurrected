@@ -108,6 +108,18 @@ void each_ear_hears_its_own_drops()
 	CHECK(left > 0 && std::fabs(same) < left * 0.5);
 }
 
+void its_sample_is_a_wav()
+{
+	const std::vector<uint8_t> wav = RainSample();
+	CHECK(wav.size() > 44 + 48000 * 4 * 2);
+	if (wav.size() <= 44) return;
+	const auto u32 = [&](size_t i) { return static_cast<uint32_t>(wav[i] | wav[i + 1] << 8 | wav[i + 2] << 16) | static_cast<uint32_t>(wav[i + 3]) << 24; };
+	CHECK(std::equal(wav.begin(), wav.begin() + 4, "RIFF") && std::equal(wav.begin() + 8, wav.begin() + 16, "WAVEfmt "));
+	CHECK(u32(4) == wav.size() - 8 && u32(40) == wav.size() - 44);
+	int most = 0;
+	for (size_t i = 44; i + 1 < wav.size(); i += 2) most = std::max(most, std::abs(static_cast<int16_t>(wav[i] | wav[i + 1] << 8)));
+	CHECK(most > 6000);
+}
 }
 
 int main()
@@ -119,5 +131,6 @@ int main()
 	it_is_even();
 	its_end_leads_to_its_beginning();
 	each_ear_hears_its_own_drops();
+	its_sample_is_a_wav();
 	return test::Summary("rainsound");
 }

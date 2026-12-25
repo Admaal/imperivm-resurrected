@@ -14,7 +14,7 @@ bool Near(float a, float b, float within) { return std::fabs(a - b) <= within; }
 
 void rain_is_as_loud_as_the_player_left_it()
 {
-	// With the nature sounds at 50, as with the volume of its own at 15 that a player chose for it.
+	// At 50, as loud as a player left it: 15 of a volume that went as its power of 1.5.
 	CHECK(Near(RainGain(1, 50), std::pow(0.15f, 1.5f), 0.003f));
 }
 

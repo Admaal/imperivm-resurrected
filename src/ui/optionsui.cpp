@@ -19,6 +19,8 @@
 #include "core/config.h"
 #include "core/hpfs.h"
 #include "core/log.h"
+#include "core/rainsound.h"
+#include "core/weathersound.h"
 #include "core/winpath.h"
 #include "core/uiport.h"
 #include "game/controls.h"
@@ -181,7 +183,7 @@ void CommitDisplayExtras(Config &c, const Values &v)
 	if (fps >= 0) c.fpsLimit = kFpsLimits[fps];
 }
 
-const int kSoundScrolls[] = {kMasterVolume, kNatureVolume, kConversationVolume, kAlertVolume};
+const int kSoundScrolls[] = {kMasterVolume, kNatureVolume, kWeatherVolume, kConversationVolume, kAlertVolume};
 const char *const kDefaultDevice = "Default device";
 
 void SetDevices(Values &v, const std::string &wanted)
@@ -236,6 +238,7 @@ void SetExtras(Values &v, const Config &c)
 	v.combos[kUnitRoutes] = c.unitRoutes;
 	v.combos[kDayNight] = c.dayNight;
 	v.combos[kWeather] = c.weather;
+	v.checks[kWeatherEffects] = c.weatherEffects;
 	v.checks[kPauseInBackground] = c.pauseInBackground;
 	v.checks[kChatBadges] = c.chatBadges;
 	v.checks[kMatchFoundSound] = c.matchFoundSound;
@@ -248,6 +251,7 @@ void SetExtras(Values &v, const Config &c)
 	v.scrolls[kNatureVolume] = SoundNatureVolume(c.natureVolume, effects != v.scrolls.end() ? effects->second : 100);
 	v.scrolls[kAlertVolume] = c.alertVolume;
 	v.scrolls[kConversationVolume] = c.conversationVolume;
+	v.scrolls[kWeatherVolume] = c.weatherVolume;
 	SetDevices(v, c.outputDevice);
 }
 
@@ -295,7 +299,7 @@ void SetUpdateStatus(Values &v)
 void CopyExtras(Values &to, const Values &from)
 {
 	CopySystemExtras(to, from);
-	for (int id : {kPauseInBackground, kHealthBarHeroes, kChatBadges, kMatchFoundSound, kAlertFront, kAllyColors, kRespawnTimers, kOwnerOutlines, kMinimap, kMinimapRoutes, kLiveMap}) CopyId(to.checks, from.checks, id);
+	for (int id : {kPauseInBackground, kHealthBarHeroes, kChatBadges, kMatchFoundSound, kAlertFront, kAllyColors, kRespawnTimers, kOwnerOutlines, kMinimap, kMinimapRoutes, kLiveMap, kWeatherEffects}) CopyId(to.checks, from.checks, id);
 	CopyId(to.combos, from.combos, kHealthBars);
 	CopyId(to.combos, from.combos, kAllyPalette);
 	for (int id : {kUnitRoutes, kDayNight, kWeather, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
@@ -326,6 +330,7 @@ void ApplySoundLive(const Values &v)
 	c.masterVolume = SoundMasterPercent(ScrollOr(v, kMasterVolume, c.masterVolume));
 	c.natureVolume = ScrollOr(v, kNatureVolume, c.natureVolume);
 	c.alertVolume = std::max(1, std::min(100, ScrollOr(v, kAlertVolume, c.alertVolume)));
+	c.weatherVolume = std::clamp(ScrollOr(v, kWeatherVolume, c.weatherVolume), 0, 100);
 	c.conversationVolume = SoundTypeVolume(ScrollOr(v, kConversationVolume, c.conversationVolume), c.conversationVolume);
 	DmShimSetMasterVolume(c.masterVolume);
 	SoundLevelsApply();
@@ -422,16 +427,17 @@ std::vector<uint8_t> MovieWav(const std::string &path, double seconds)
 }
 
 // A sound of the volume a slider sets, heard at that volume while it is dragged, as modern games do: a click for the whole, a sword for
-// the effects, birds for nature, a soldier for the voices, a line of a battle for the conversations, a cutscene and the alerts' tone.
+// the effects, birds for nature, the rain for the weather, a soldier for the voices, a line of a battle for the conversations, a cutscene and the alerts' tone.
 // The music is heard already.
 void PlayVolumeSample(int id, int value)
 {
-	enum { kClick, kSword, kBirds, kVoice, kTalk, kMovie, kKinds };
+	enum { kClick, kSword, kBirds, kVoice, kTalk, kMovie, kRain, kKinds };
 	int kind = -1, maxMs = 0;
 	switch (id) {
 	case kMasterVolume: kind = kClick; break;
 	case kEffectsVolume: kind = kSword; break;
 	case kNatureVolume: kind = kBirds, maxMs = 1600; break;
+	case kWeatherVolume: kind = kRain, maxMs = 2500; break;
 	case kSpeechVolume: kind = kVoice; break;
 	case kConversationVolume: kind = kTalk, maxMs = 2600; break;
 	case kMovieVolume: kind = kMovie; break;
@@ -458,12 +464,13 @@ void PlayVolumeSample(int id, int value)
 		case kBirds: wavs[kind] = PakWav(sounds, "SOUNDS\\AMBIENT\\BIRDS5.WAV"); break;
 		case kVoice: wavs[kind] = PakWav(game + "\\local\\" + lang + ".pak", "GAXEMAN\\LET ME AT THEM.WAV"); break;
 		case kTalk: wavs[kind] = DialogueWav(game, lang); break;
+		case kRain: wavs[kind] = RainSample(); break;
 		default: wavs[kind] = MovieWav(game + "\\Movies\\1_Intro_Great_L_Rome.avi", 3.0); break;
 		}
 		if (wavs[kind].empty()) LogW("options", "the sample of a volume (%d) cannot be read, so it is not heard while it moves", kind);
 	}
 	// The whole volume is the engine's, already set: its click sounds at its full loudness under it.
-	SoundSamplePlay(kind, wavs[kind], id == kMasterVolume ? 0.8f : value / 100.0f, maxMs);
+	SoundSamplePlay(kind, wavs[kind], id == kMasterVolume ? 0.8f : id == kWeatherVolume ? RainGain(1, value) : value / 100.0f, maxMs);
 }
 
 void Refresh(bool setBaseline = false)
@@ -532,6 +539,7 @@ void CommitExtras(const Values &v)
 	c.liveMap = CheckOr(v, kLiveMap, c.liveMap);
 	const auto routes = v.combos.find(kUnitRoutes);
 	if (routes != v.combos.end()) c.unitRoutes = std::clamp(routes->second, 0, 2);
+	c.weatherEffects = CheckOr(v, kWeatherEffects, c.weatherEffects);
 	const auto dayNight = v.combos.find(kDayNight), weather = v.combos.find(kWeather);
 	if (dayNight != v.combos.end()) c.dayNight = std::clamp(dayNight->second, 0, kDayNightCount - 1);
 	if (weather != v.combos.end()) c.weather = std::clamp(weather->second, 0, kWeatherCount - 1);

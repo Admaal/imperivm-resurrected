@@ -192,6 +192,8 @@ const float kFallMost = 24000;
 // How much the drops lean with no wind and with the hardest, how fast it takes the flakes, in pixels of the design a second, and how much it leans the
 // flames.
 const float kSlantStill = 0.07f, kSlantBlown = 0.55f, kFlakesBlown = 210, kFlamesBlown = 0.38f;
+// The weather is seen near: whole from the first of these on, and nothing of it from the second out, as on the whole map.
+const float kWeatherWholeZ = 0.38f, kWeatherFromZ = 0.28f;
 // The light a flash adds to the map.
 const float kFlashLight[3] = {0.62f, 0.7f, 0.85f};
 
@@ -1243,11 +1245,14 @@ void DrawFires(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCam
 	ctx->IASetInputLayout(nullptr);
 }
 
+// How much of the weather is seen from this far.
+float WeatherSeen(const WorldCamSample &cam) { return 1 - ShownAt(cam.Far(), kWeatherWholeZ, kWeatherFromZ); }
+
 // The light of the hour, with what the fires add to it, into its own picture (half of it, as shaders/light.hlsl says). False when the world is drawn as by day. It leaves the
 // picture as the target.
 bool DrawLight(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const WorldSky &sky, float seconds)
 {
-	const float flash = t.lightning.flash;
+	const float flash = t.lightning.flash * WeatherSeen(cam);
 	if (!sky.Shades() && flash <= 0) return false;
 	WorldGpuTarget shrunk = t;
 	shrunk.bbW = std::max(1, t.bbW / kLightShrink);
@@ -1315,7 +1320,8 @@ float Blown(float wind, float seconds)
 
 void DrawWeather(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, bool crisp, const WorldSky &sky, float seconds)
 {
-	if (!sky.Falls()) return;
+	const float seen = WeatherSeen(cam);
+	if (!sky.Falls() || seen <= 0) return;
 	float at[4];
 	CameraConstant(at, t, cam, crisp);
 	WeatherConstants c = {};
@@ -1329,19 +1335,20 @@ void DrawWeather(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldC
 	c.size[0] = static_cast<float>(t.bbW);
 	c.size[1] = static_cast<float>(t.bbH);
 	c.size[2] = at[0];
-	DrawFalling(ctx, t, c, kFallDrops, sky.rain, kDropsEvery, 1);
+	DrawFalling(ctx, t, c, kFallDrops, sky.rain, kDropsEvery, seen);
 	DrawFalling(ctx, t, c, kFallSplashes, sky.rain, kSplashesEvery, std::clamp((cam.z - kSplashesFromZ) / (kSplashesWholeZ - kSplashesFromZ), 0.0f, 1.0f));
-	DrawFalling(ctx, t, c, kFallFlakes, sky.snow, kFlakesEvery, 1);
+	DrawFalling(ctx, t, c, kFallFlakes, sky.snow, kFlakesEvery, seen);
 }
 
-void DrawBolt(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const RECT &map)
+void DrawBolt(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const RECT &map)
 {
 	const LightningNow &l = t.lightning;
-	if (l.bolt <= 0) return;
+	const float seen = WeatherSeen(cam);
+	if (l.bolt <= 0 || seen <= 0) return;
 	BoltConstants c = {};
 	c.foot[0] = t.marginX + (static_cast<float>(map.left) + l.x * static_cast<float>(map.right - map.left)) * t.scale;
 	c.foot[1] = t.marginY + (static_cast<float>(map.top) + l.y * static_cast<float>(map.bottom - map.top)) * t.scale;
-	c.foot[2] = l.bolt * t.brightness;
+	c.foot[2] = l.bolt * seen * t.brightness;
 	c.foot[3] = static_cast<float>(l.shape & 1023);
 	c.size[0] = static_cast<float>(t.bbW);
 	c.size[1] = static_cast<float>(t.bbH);
@@ -2218,7 +2225,7 @@ bool WorldGpuDraw(ID3D11Device *dev, ID3D11DeviceContext *ctx, const WorldGpuTar
 		if (scene && scene->epoch == g.epoch) DrawInstances(ctx, t, cam, crisp, g.sprites, g.spriteCount, true, shown.back, 0, nullptr, 1, lit);
 		if (lit && scene && scene->epoch == g.epoch) DrawFires(ctx, t, cam, frame.sky, seconds, true);
 		DrawWeather(ctx, t, cam, crisp, frame.sky, seconds);
-		DrawBolt(ctx, t, frame.map);
+		DrawBolt(ctx, t, cam, frame.map);
 		if (frame.fogShaded || seen) DrawFog(ctx, t, cam, crisp, seen);
 		const bool fogged = frame.fogShaded && FogReady();
 		if (scene && scene->epoch == g.epoch) DrawZones(ctx, t, cam, crisp, true, fogged);

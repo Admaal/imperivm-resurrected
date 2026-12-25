@@ -17,13 +17,15 @@ const uint32_t kWeatherMs = 3 * 60000, kWeatherFadeMs = 40000;
 // kDrySpells has none. One rain in kStormOneIn is a storm. How hard what falls is, at least.
 const uint32_t kSpell = 5, kDrySpells = 4, kStormOneIn = 3;
 const float kWetLeast = 0.65f;
-// To try them: this long dry, a storm, dry again and a snowfall, over and over, each coming in kTryFadeMs.
+// To try them: this long dry and this long of a storm, or of snow, over and over, each coming in kTryFadeMs.
 const uint32_t kTryDryMs = 60000, kTryWetMs = 90000, kTryFadeMs = 20000;
 // How hard it blows with each, and in the dry stretch in kWindyOneIn that has some. A gust is one of these ms, and leaves this much at least.
 const float kStormWind = 1, kSnowWind = 0.6f, kRainWind = 0.25f, kDryWind = 0.45f, kGustLeast = 0.45f;
 const uint32_t kWindyOneIn = 7, kGustMs = 8000;
 // A storm has a stroke in most of these stretches of ms, at any moment of the first part of it.
 const uint32_t kStrikeMs = 11000, kStrikeWithinMs = 7000, kNoStrikeOneIn = 5;
+// The part of the land under snow a map that is not in its winter has at least for it to snow.
+const double kSnowyFrom = 0.4;
 // How much of each colour of the day's light the clouds of the hardest rain take. By night there is none to take.
 const float kCloudsTake[3] = {0.27f, 0.21f, 0.15f};
 const float kStormClouds = 1.45f;
@@ -51,7 +53,7 @@ struct Spell {
 };
 
 // What the automatic weather has in a stretch. The first one is always dry and still.
-Spell SpellOf(uint32_t stretch, bool winter, uint32_t seed)
+Spell SpellOf(uint32_t stretch, bool snowy, uint32_t seed)
 {
 	Spell s;
 	if (!stretch) return s;
@@ -61,9 +63,9 @@ Spell SpellOf(uint32_t stretch, bool winter, uint32_t seed)
 		return s;
 	}
 	const float hard = Mix(kWetLeast, 1, static_cast<float>((dice >> 16) & 255) / 255.0f);
-	(winter ? s.snow : s.rain) = hard;
-	s.storm = !winter && (dice >> 10) % kStormOneIn == 0;
-	s.wind = winter ? kSnowWind : s.storm ? kStormWind : kRainWind;
+	(snowy ? s.snow : s.rain) = hard;
+	s.storm = !snowy && (dice >> 10) % kStormOneIn == 0;
+	s.wind = snowy ? kSnowWind : s.storm ? kStormWind : kRainWind;
 	s.clouds = s.storm ? hard * kStormClouds : hard;
 	return s;
 }
@@ -82,31 +84,28 @@ Spell Between(const Spell &before, const Spell &now, float t)
 
 const Spell kStorm = {1, 0, kStormWind, kStormClouds, true}, kSnowfall = {0, 1, kSnowWind, 1, false}, kRain = {1, 0, kRainWind, 1, false};
 
-Spell TryingAt(uint32_t clock)
+Spell TryingAt(uint32_t clock, bool snowy)
 {
-	const uint32_t half = kTryDryMs + kTryWetMs, at = clock % half;
-	const bool snows = clock / half % 2 == 1;
-	const Spell wet = snows ? kSnowfall : kStorm, last = clock < half ? Spell() : snows ? kStorm : kSnowfall;
-	const bool dry = at < kTryDryMs;
-	const float t = Smooth(static_cast<float>(dry ? at : at - kTryDryMs) / kTryFadeMs);
-	return dry ? Between(last, Spell(), t) : Between(Spell(), wet, t);
+	const uint32_t round = kTryDryMs + kTryWetMs, at = clock % round;
+	const Spell wet = snowy ? kSnowfall : kStorm;
+	if (at < kTryDryMs) return clock < round ? Spell() : Between(wet, Spell(), Smooth(static_cast<float>(at) / kTryFadeMs));
+	return Between(Spell(), wet, Smooth(static_cast<float>(at - kTryDryMs) / kTryFadeMs));
 }
 
-Spell WeatherAt(uint32_t clock, int season, uint32_t seed, int weather, bool often)
+Spell WeatherAt(uint32_t clock, bool snowy, uint32_t seed, int weather, bool often)
 {
 	switch (weather) {
-	case kWeatherClear: return Spell();
+	case kWeatherNone: return Spell();
 	case kWeatherRain: return kRain;
 	case kWeatherSnow: return kSnowfall;
 	case kWeatherStorm: return kStorm;
 	default: break;
 	}
-	if (often) return TryingAt(clock);
+	if (often) return TryingAt(clock, snowy);
 	const uint32_t stretch = clock / kWeatherMs;
-	const bool winter = season == kSeasonWinter;
-	const Spell now = SpellOf(stretch, winter, seed);
+	const Spell now = SpellOf(stretch, snowy, seed);
 	if (!stretch) return now;
-	return Between(SpellOf(stretch - 1, winter, seed), now, Smooth(static_cast<float>(clock % kWeatherMs) / kWeatherFadeMs));
+	return Between(SpellOf(stretch - 1, snowy, seed), now, Smooth(static_cast<float>(clock % kWeatherMs) / kWeatherFadeMs));
 }
 
 float Part(uint32_t dice) { return static_cast<float>(dice & 0xffff) / 65535.0f; }
@@ -120,13 +119,13 @@ float GustAt(uint32_t clock, uint32_t seed)
 }
 
 // The last stroke up to `clock`, looked for in this stretch of the storm and the one before.
-uint32_t StrikeAt(uint32_t clock, int season, uint32_t seed, int weather, bool often)
+uint32_t StrikeAt(uint32_t clock, bool snowy, uint32_t seed, int weather, bool often)
 {
 	for (uint32_t back = 0; back < 2 && clock / kStrikeMs >= back; back++) {
 		const uint32_t turn = clock / kStrikeMs - back, dice = Stir(seed ^ Stir(turn * 3 + 11));
 		const uint32_t at = turn * kStrikeMs + (dice >> 8) % kStrikeWithinMs;
 		if (at > clock || dice % kNoStrikeOneIn == 0) continue;
-		if (WeatherAt(at, season, seed, weather, often).storm) return Stir(dice + turn) | 1;
+		if (WeatherAt(at, snowy, seed, weather, often).storm) return Stir(dice + turn) | 1;
 	}
 	return 0;
 }
@@ -164,18 +163,25 @@ void HourAt(uint32_t clock, WorldSky &sky)
 
 float SkyBrightness(const WorldSky &sky) { return 0.299f * sky.light[0] + 0.587f * sky.light[1] + 0.114f * sky.light[2]; }
 
-WorldSky SkyAt(uint32_t clock, int season, uint32_t seed, int dayNight, int weather, bool often)
+WorldSky SkyAt(uint32_t clock, bool snowy, uint32_t seed, int dayNight, int weather, bool often)
 {
 	WorldSky sky;
 	if (dayNight == kNightAlways) HourAt(kDayMs + kDuskMs, sky);
 	else if (dayNight != kDayAlways) HourAt(clock, sky);
-	const Spell now = WeatherAt(clock, season, seed, weather, often);
+	const Spell now = WeatherAt(clock, snowy, seed, weather, often);
 	sky.rain = now.rain;
 	sky.snow = now.snow;
 	sky.wind = now.wind > 0 ? now.wind * GustAt(clock, seed) : 0;
-	sky.strike = StrikeAt(clock, season, seed, weather, often);
+	sky.strike = StrikeAt(clock, snowy, seed, weather, often);
 	for (int i = 0; i < 3; i++) sky.light[i] *= 1 - kCloudsTake[i] * now.clouds * (1 - sky.night);
 	return sky;
+}
+
+bool SnowyMap(int season, const std::vector<uint8_t> &types)
+{
+	if (season == kSeasonWinter) return true;
+	const auto snowy = std::count_if(types.begin(), types.end(), [](uint8_t t) { return t >= kFirstSnowyLand && t <= kLastSnowyLand; });
+	return static_cast<double>(snowy) > kSnowyFrom * static_cast<double>(types.size());
 }
 
 uint32_t SkySeed(const int bounds[4], const int *races, int count)

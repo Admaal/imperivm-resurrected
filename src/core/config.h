@@ -99,6 +99,8 @@ struct Config {
 	int unitRoutes = 0;
 	// [Map] DayNight and Weather: the hour and the weather the map is drawn in, on this PC (kDayCycle, kWeatherAuto and the others of game/sky.h).
 	int dayNight = 0, weather = 0;
+	// [Map] WeatherEffects: there is rain, snow, wind and lightning at all, seen or heard.
+	bool weatherEffects = true;
 	// [Map] WeatherTest: the automatic weather shows all it has every few minutes, to try it. Only in the file: it is not in Options.
 	bool weatherTest = false;
 
@@ -113,6 +115,8 @@ struct Config {
 	int masterVolume = 100;
 	int natureVolume = -1;
 	int conversationVolume = 50;
+	// [Sound] WeatherVolume: the rain, the wind and the thunder (core/weathersound.h), 0 to 100.
+	int weatherVolume = 60;
 	std::string outputDevice;
 
 	// [League]: the server's address (empty: the public one) and the account linked to this computer. The token is kept encrypted

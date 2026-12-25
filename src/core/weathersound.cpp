@@ -7,7 +7,7 @@
 #include <cmath>
 
 namespace {
-// What makes the rain, with the nature sounds at 50, as loud as a player left it.
+// What makes the rain, with the volume at 50, as loud as a player left it.
 const float kWhole = 1.838f;
 // The wind of a storm against its rain.
 const float kWind = 0.75f;
@@ -23,15 +23,15 @@ bool Level(std::vector<float> &v, float loudness)
 }
 }
 
-float WeatherGain(int nature)
+float WeatherGain(int volume)
 {
-	if (nature < 1) return 0;
-	return std::min(kWhole * std::pow(10.0f, static_cast<float>(std::min(nature, 100) - 100) * 0.6f / 20), 1.0f);
+	if (volume < 1) return 0;
+	return std::min(kWhole * std::pow(10.0f, static_cast<float>(std::min(volume, 100) - 100) * 0.6f / 20), 1.0f);
 }
 
-float RainGain(float rain, int nature) { return std::sqrt(std::clamp(rain, 0.0f, 1.0f)) * WeatherGain(nature); }
+float RainGain(float rain, int volume) { return std::sqrt(std::clamp(rain, 0.0f, 1.0f)) * WeatherGain(volume); }
 
-float WindGain(float wind, int nature) { return kWind * std::pow(std::clamp(wind, 0.0f, 1.0f), 1.3f) * WeatherGain(nature); }
+float WindGain(float wind, int volume) { return kWind * std::pow(std::clamp(wind, 0.0f, 1.0f), 1.3f) * WeatherGain(volume); }
 
 std::vector<float> JoinRound(std::vector<float> a, std::vector<float> b, size_t seam, float loudness)
 {

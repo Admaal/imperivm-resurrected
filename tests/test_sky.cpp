@@ -11,11 +11,11 @@
 
 namespace {
 const uint32_t kMinute = 60000, kNoon = 4 * kMinute, kMidnight = kDayMs + kDuskMs + kNightMs / 2;
-const int kSpring = 0, kAutumn = 2;
+const bool kSnowy = true, kSpring = false;
 const uint32_t kSeed = 12345;
 
-WorldSky Clear(uint32_t clock) { return SkyAt(clock, kSpring, kSeed, kDayCycle, kWeatherClear); }
-WorldSky Auto(uint32_t clock, int season = kSpring, uint32_t seed = kSeed) { return SkyAt(clock, season, seed, kDayCycle, kWeatherAuto); }
+WorldSky Clear(uint32_t clock) { return SkyAt(clock, kSpring, kSeed, kDayCycle, kWeatherNone); }
+WorldSky Auto(uint32_t clock, bool snowy = kSpring, uint32_t seed = kSeed) { return SkyAt(clock, snowy, seed, kDayCycle, kWeatherAuto); }
 
 bool Same(const WorldSky &a, const WorldSky &b)
 {
@@ -41,7 +41,7 @@ void noon_changes_nothing()
 void night_keeps_its_least_light()
 {
 	float least = 1;
-	for (int weather = 0; weather < kWeatherCount; weather++) {
+	for (int weather = 0; weather <= kWeatherNone; weather++) {
 		for (int day = 0; day < kDayNightCount; day++) {
 			for (uint32_t at = 0; at < 4 * kWholeDayMs; at += 1000) least = std::min(least, SkyBrightness(SkyAt(at, kSpring, kSeed, day, weather)));
 		}
@@ -94,8 +94,8 @@ void winter_snows_the_rest_rains()
 	bool mixed = false;
 	for (uint32_t seed = 0; seed < 40; seed++) {
 		for (uint32_t at = 0; at < 60 * kMinute; at += 10000) {
-			const WorldSky spring = Auto(at, kSpring, seed), autumn = Auto(at, kAutumn, seed), winter = Auto(at, kSeasonWinter, seed);
-			mixed = mixed || spring.snow > 0 || autumn.snow > 0 || winter.rain > 0;
+			const WorldSky spring = Auto(at, kSpring, seed), winter = Auto(at, kSnowy, seed);
+			mixed = mixed || spring.snow > 0 || winter.rain > 0;
 			wet += spring.rain > 0;
 			white += winter.snow > 0;
 		}
@@ -125,27 +125,42 @@ void rain_is_the_exception()
 	CHECK(shortest != UINT32_MAX && shortest >= 5 * kMinute);
 }
 
-void trying_shows_both_soon()
+void trying_shows_it_soon_where_it_belongs()
 {
-	for (int season : {kSpring, kAutumn, kSeasonWinter}) {
-		for (uint32_t from : {0u, 7 * kMinute, 40 * kMinute}) {
-			int rains = 0, snows = 0, strikes = 0, dry = 0;
-			uint32_t last = 0;
-			for (uint32_t at = from; at < from + 5 * kMinute; at += 500) {
-				const WorldSky sky = SkyAt(at, season, kSeed, kDayCycle, kWeatherAuto, true);
-				rains += sky.rain > 0.9f;
-				snows += sky.snow > 0.9f;
-				dry += !sky.Falls();
-				strikes += sky.strike && sky.strike != last;
-				if (sky.strike) last = sky.strike;
-				CHECK(!(sky.rain > 0 && sky.snow > 0));
-			}
-			CHECK(rains > 80 && snows > 80 && dry > 80);
-			CHECK(strikes >= 3);
+	for (uint32_t from : {0u, 7 * kMinute, 40 * kMinute}) {
+		int rains = 0, snows = 0, strikes = 0, dry = 0;
+		uint32_t last = 0;
+		bool wrong = false;
+		for (uint32_t at = from; at < from + 5 * kMinute; at += 500) {
+			const WorldSky green = SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherAuto, true), white = SkyAt(at, kSnowy, kSeed, kDayCycle, kWeatherAuto, true);
+			rains += green.rain > 0.9f;
+			snows += white.snow > 0.9f;
+			dry += !green.Falls() && !white.Falls();
+			wrong = wrong || green.snow > 0 || white.rain > 0 || white.strike;
+			strikes += green.strike && green.strike != last;
+			if (green.strike) last = green.strike;
 		}
+		CHECK(!wrong);
+		CHECK(rains > 200 && snows > 200 && dry > 80);
+		CHECK(strikes >= 6);
 	}
 	// It is only for the automatic one.
-	CHECK(!SkyAt(80000, kSpring, kSeed, kDayCycle, kWeatherClear, true).Falls());
+	CHECK(!SkyAt(80000, kSpring, kSeed, kDayCycle, kWeatherNone, true).Falls());
+}
+
+void it_snows_where_there_is_snow()
+{
+	const auto land = [](int snowy, int green, int autumn) {
+		std::vector<uint8_t> types(static_cast<size_t>(snowy), static_cast<uint8_t>(kFirstSnowyLand + 2));
+		types.insert(types.end(), static_cast<size_t>(green), 3);
+		types.insert(types.end(), static_cast<size_t>(autumn), static_cast<uint8_t>(kLastSnowyLand + 1));
+		return types;
+	};
+	// In winter always; in the rest of the year with much snow painted on the land, as El Muro del Norte (53 %), and not with a corner of it.
+	CHECK(SnowyMap(kSeasonWinter, land(0, 100, 0)) && SnowyMap(kSeasonWinter, {}));
+	CHECK(SnowyMap(1, land(53, 47, 0)));
+	CHECK(!SnowyMap(1, land(28, 47, 25)) && !SnowyMap(2, land(0, 0, 100)) && !SnowyMap(1, land(0, 100, 0)));
+	CHECK(!SnowyMap(1, {}));
 }
 
 void only_storms_strike()
@@ -167,7 +182,7 @@ void only_storms_strike()
 			dry = dry || (sky.strike && sky.rain == 0 && Auto(at > 30000 ? at - 30000 : 0, kSpring, seed).rain == 0);
 			before = sky.rain;
 		}
-		for (uint32_t at = 0; at < 60 * kMinute; at += 3000) dry = dry || Auto(at, kSeasonWinter, seed).strike;
+		for (uint32_t at = 0; at < 60 * kMinute; at += 3000) dry = dry || Auto(at, kSnowy, seed).strike;
 	}
 	CHECK(!dry);
 	CHECK(showers > 50 && storms > showers / 6 && storms < showers / 2);
@@ -197,7 +212,7 @@ void wind_comes_with_the_weather()
 		most = std::max(most, s);
 		rain += SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherRain).wind;
 		snow += SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherSnow).wind;
-		CHECK(SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherClear).wind == 0);
+		CHECK(SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherNone).wind == 0);
 	}
 	CHECK(storm / n > 0.5 && snow / n > 0.3 && rain / n > 0.05 && rain < snow);
 	// In gusts.
@@ -246,10 +261,10 @@ void weather_fades()
 void settings_win()
 {
 	for (uint32_t at = 0; at < 2 * kWholeDayMs; at += 7000) {
-		const WorldSky night = SkyAt(at, kSpring, kSeed, kNightAlways, kWeatherClear), day = SkyAt(at, kSpring, kSeed, kDayAlways, kWeatherClear);
+		const WorldSky night = SkyAt(at, kSpring, kSeed, kNightAlways, kWeatherNone), day = SkyAt(at, kSpring, kSeed, kDayAlways, kWeatherNone);
 		CHECK(night.night == 1 && !night.Falls());
 		CHECK(day.night == 0 && !day.Shades());
-		const WorldSky rain = SkyAt(at, kSeasonWinter, kSeed, kDayCycle, kWeatherRain), snow = SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherSnow);
+		const WorldSky rain = SkyAt(at, kSnowy, kSeed, kDayCycle, kWeatherRain), snow = SkyAt(at, kSpring, kSeed, kDayCycle, kWeatherSnow);
 		CHECK(rain.rain == 1 && rain.snow == 0);
 		CHECK(snow.snow == 1 && snow.rain == 0);
 	}
@@ -259,7 +274,7 @@ void off_draws_nothing()
 {
 	bool nothing = true;
 	for (uint32_t at = 0; at < 4 * kWholeDayMs; at += 1000) {
-		const WorldSky sky = SkyAt(at, kSeasonWinter, kSeed, kDayAlways, kWeatherClear);
+		const WorldSky sky = SkyAt(at, kSnowy, kSeed, kDayAlways, kWeatherNone);
 		nothing = nothing && !sky.Shades() && !sky.Falls();
 	}
 	CHECK(nothing);
@@ -276,7 +291,8 @@ int main()
 	same_clock_same_sky();
 	winter_snows_the_rest_rains();
 	rain_is_the_exception();
-	trying_shows_both_soon();
+	trying_shows_it_soon_where_it_belongs();
+	it_snows_where_there_is_snow();
 	only_storms_strike();
 	wind_comes_with_the_weather();
 	starts_clear();

@@ -888,7 +888,7 @@ bool RefreshCaves()
 
 struct SkyFacts {
 	uint32_t clock = 0;
-	int season = 0, races[layout::kPlayerCount] = {};
+	int races[layout::kPlayerCount] = {};
 };
 
 bool ReadSkyFacts(SkyFacts &f)
@@ -897,7 +897,6 @@ bool ReadSkyFacts(SkyFacts &f)
 		const char *game = static_cast<const char *>(Game());
 		if (!game) return false;
 		f.clock = Field<uint32_t>(game, layout::kGameClock);
-		f.season = Field<int>(game, layout::kGameSeason);
 		for (int i = 0; i < layout::kPlayerCount; i++) f.races[i] = Field<int>(layout::PlayerAt(game, i), layout::kPlayerRace);
 		return true;
 	}
@@ -913,7 +912,8 @@ void SkyNow(WorldFrame &frame)
 	if (!ReadSkyFacts(f)) return;
 	const int bounds[4] = {g_cam.bounds.left, g_cam.bounds.top, g_cam.bounds.right, g_cam.bounds.bottom};
 	frame.clock = f.clock;
-	frame.sky = SkyAt(f.clock, f.season, SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight, GetConfig().weather, GetConfig().weatherTest);
+	frame.sky = SkyAt(f.clock, WorldTerrainSnowy(), SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight,
+		GetConfig().weatherEffects ? GetConfig().weather : kWeatherNone, GetConfig().weatherTest);
 }
 
 void Capture(bool now, float toZ)
