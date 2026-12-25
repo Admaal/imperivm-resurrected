@@ -91,10 +91,12 @@ void only_what_has_an_opening_is_lit()
 		for (const HouseWindow &w : h.windows) CHECK(std::abs(w.x) < 300 && std::abs(w.y) < 260 && w.w >= 4 && w.w <= 34 && w.h >= 7 && w.h <= 70 && std::abs(w.lean) <= 50);
 	}
 	// Some with windows of their own.
-	for (const char *c : {"RTavern", "MTavern2", "Inn", "GTavern", "EMarket", "CHouse01", "EHouse1", "RBarracks", "RBlacksmith", "ITemple", "MTemple", "CTownhall", "CVillage"}) CHECK(seen.count(c));
+	for (const char *c : {"RTavern", "MTavern2", "Inn", "GTavern", "EMarket", "CHouse01", "EHouse1", "RBarracks", "RBlacksmith", "ITemple", "MTemple", "CVillage"}) CHECK(seen.count(c));
+	// No forum: they have their torches.
+	for (const char *people : {"R", "M", "C", "E", "G", "I", "T", "B"}) CHECK(!seen.count(std::string(people) + "Townhall"));
 	// And those whose pictures have none: huts of thatch or boards, bare stones, tents and the arches of an arena.
 	for (const char *c : {"GHouse1", "GHouse4", "BHouse01", "BHouse03", "THouse1", "THouse3", "Rhouse06", "CTavern", "GBarracks", "IBarracks", "TBarracks", "BBlacksmith", "IBlacksmith", "TTempleOfNeptus",
-			"ETownhall", "GTownhall", "ITownhall", "TTownhall", "GVillage", "TVillage", "RArena", "MArena", "CArena", "GArena1", "IArena"}) CHECK(!seen.count(c));
+			"GVillage", "TVillage", "RArena", "MArena", "CArena", "GArena1", "IArena"}) CHECK(!seen.count(c));
 }
 
 // A picture of a building: 100 by 80, at (1000, 500), with its texels at (640, 200) of its page.
