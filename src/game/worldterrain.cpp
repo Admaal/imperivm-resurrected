@@ -116,7 +116,7 @@ struct Build {
 	// It cannot be drawn (said why once).
 	bool off = false;
 	bool checked = false;
-	bool snowy = false;
+	SnowyLand snow;
 	// The strips are drawn by several threads; else by the game's RenderRect.
 	bool shared = false;
 	bool hooksSaid = false;
@@ -743,8 +743,8 @@ void NoteSnow(const void *terrain)
 	std::vector<uint8_t> types;
 	if (!CopyBytes(&season, static_cast<const char *>(b.game) + layout::kGameSeason, sizeof(season))) return;
 	if (!ReadGrid(terrain, kTerrainTypes, kTerrainTypesRow, cols, rows, types)) types.clear();
-	b.snowy = SnowyMap(season, types);
-	LogD("game", "zoom: it %s on this map", b.snowy ? "snows" : "rains");
+	b.snow.Set(season, cols, rows, types);
+	LogD("game", "zoom: %.0f%% of this map is under snow", 100 * b.snow.In(0, 0, static_cast<float>(cols) * kLandCell, static_cast<float>(rows) * kLandCell));
 }
 
 void Start(const int bounds[4], void *game, void *map, void *terrain, int maxSide, int texelBytes, size_t budget)
@@ -1379,7 +1379,11 @@ WorldWaterNow WorldTerrainWaterNow()
 	return now;
 }
 
-bool WorldTerrainSnowy() { return g_build.snowy; }
+float WorldTerrainSnowIn(const float view[4])
+{
+	const float flat = 256.0f / 181;
+	return g_build.snow.In(view[0], view[1] * flat, view[2], view[3] * flat);
+}
 
 bool WorldTerrainWhole()
 {

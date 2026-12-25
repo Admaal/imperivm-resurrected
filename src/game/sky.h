@@ -19,8 +19,23 @@ constexpr int kWeatherNone = kWeatherCount;
 constexpr int kSeasonWinter = 3;
 // The game's kinds of land with snow on them (terrains.xml), which a map of any season may have.
 constexpr int kFirstSnowyLand = 21, kLastSnowyLand = 32;
-// Whether it snows on a map, instead of raining: in its winter, or when much of its land is under snow. `types` are the kinds of its land.
-bool SnowyMap(int season, const std::vector<uint8_t> &types);
+// Where the land of a map is under snow: all of it in its winter, and in the rest of the year what is painted so.
+class SnowyLand {
+public:
+	// `types` are the kinds of its land, a row after another, in cells of kLandCell world units.
+	void Set(int season, int cols, int rows, const std::vector<uint8_t> &types);
+	// The part of the land between these world coordinates that is under snow, 0 to 1.
+	float In(float left, float top, float right, float bottom) const;
+
+private:
+	bool winter_ = false;
+	int cols_ = 0, rows_ = 0;
+	// How many cells with snow there are above and to the left of each corner of the cells.
+	std::vector<uint32_t> above_;
+};
+constexpr int kLandCell = 64;
+// How much of what falls over a land so white is snow, 0 to 1: the rest is rain.
+float SnowOf(float white);
 
 // A day of the match, from its morning: the light of day, the dusk, the night and the dawn, in ms of its clock.
 constexpr uint32_t kDayMs = 8 * 60000, kDuskMs = 2 * 60000, kNightMs = 4 * 60000, kDawnMs = 2 * 60000;
@@ -46,10 +61,9 @@ struct WorldSky {
 // How bright a light is to the eye, 1 being the day's.
 float SkyBrightness(const WorldSky &sky);
 
-// The sky at `clock` of a match (ms). It snows on a map that is `snowy` (SnowyMap) and it rains on the rest;
-// `seed` (SkySeed) tells the weather of one match from another's. With
-// `often` (Config::weatherTest) the automatic weather has something every minute or two, to try it.
-WorldSky SkyAt(uint32_t clock, bool snowy, uint32_t seed, int dayNight, int weather, bool often = false);
+// The sky at `clock` of a match (ms). Of what falls, `snowy` is snow (SnowOf the land in view) and the rest is rain: when it falls, and how hard,
+// is the same for everybody. `seed` (SkySeed) tells the weather of one match from another's. With `often` (Config::weatherTest) the automatic weather has something every minute or two, to try it.
+WorldSky SkyAt(uint32_t clock, float snowy, uint32_t seed, int dayNight, int weather, bool often = false);
 
 // `bounds` are the map's projected ones; `races` the players'.
 uint32_t SkySeed(const int bounds[4], const int *races, int count);

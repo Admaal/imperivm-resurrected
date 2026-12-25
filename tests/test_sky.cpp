@@ -11,11 +11,12 @@
 
 namespace {
 const uint32_t kMinute = 60000, kNoon = 4 * kMinute, kMidnight = kDayMs + kDuskMs + kNightMs / 2;
-const bool kSnowy = true, kSpring = false;
+// The part of the snow in what falls: all of it, over the snow, and none.
+const float kSnowy = 1, kSpring = 0;
 const uint32_t kSeed = 12345;
 
 WorldSky Clear(uint32_t clock) { return SkyAt(clock, kSpring, kSeed, kDayCycle, kWeatherNone); }
-WorldSky Auto(uint32_t clock, bool snowy = kSpring, uint32_t seed = kSeed) { return SkyAt(clock, snowy, seed, kDayCycle, kWeatherAuto); }
+WorldSky Auto(uint32_t clock, float snowy = kSpring, uint32_t seed = kSeed) { return SkyAt(clock, snowy, seed, kDayCycle, kWeatherAuto); }
 
 bool Same(const WorldSky &a, const WorldSky &b)
 {
@@ -148,19 +149,67 @@ void trying_shows_it_soon_where_it_belongs()
 	CHECK(!SkyAt(80000, kSpring, kSeed, kDayCycle, kWeatherNone, true).Falls());
 }
 
-void it_snows_where_there_is_snow()
+void snow_in_view()
 {
-	const auto land = [](int snowy, int green, int autumn) {
-		std::vector<uint8_t> types(static_cast<size_t>(snowy), static_cast<uint8_t>(kFirstSnowyLand + 2));
-		types.insert(types.end(), static_cast<size_t>(green), 3);
-		types.insert(types.end(), static_cast<size_t>(autumn), static_cast<uint8_t>(kLastSnowyLand + 1));
-		return types;
-	};
-	// In winter always; in the rest of the year with much snow painted on the land, as El Muro del Norte (53 %), and not with a corner of it.
-	CHECK(SnowyMap(kSeasonWinter, land(0, 100, 0)) && SnowyMap(kSeasonWinter, {}));
-	CHECK(SnowyMap(1, land(53, 47, 0)));
-	CHECK(!SnowyMap(1, land(28, 47, 25)) && !SnowyMap(2, land(0, 0, 100)) && !SnowyMap(1, land(0, 100, 0)));
-	CHECK(!SnowyMap(1, {}));
+	const uint8_t snow = kFirstSnowyLand + 2, green = 3, autumn = kLastSnowyLand + 1;
+	// 40 by 20 cells, the first 8 rows white: El Muro del Norte, more or less.
+	std::vector<uint8_t> types;
+	for (int i = 0; i < 40 * 20; i++) types.push_back(i / 40 < 8 ? snow : i % 2 ? green : autumn);
+	SnowyLand land;
+	land.Set(1, 40, 20, types);
+	const auto in = [&](float left, float top, float right, float bottom) { return land.In(left * 64, top * 64, right * 64, bottom * 64); };
+	CHECK(in(3, 0, 13, 8) == 1);
+	CHECK(in(3, 9, 13, 20) == 0);
+	CHECK(std::fabs(in(3, 4, 13, 12) - 0.5f) < 0.001f);
+	CHECK(std::fabs(in(0, 0, 40, 20) - 0.4f) < 0.001f);
+	// Past the edges only the land there is counts; wholly out of it, its nearest.
+	CHECK(std::fabs(in(-30, -8, 10, 16) - 0.5f) < 0.001f);
+	CHECK(in(-90, -90, -50, -50) == 1 && in(100, 100, 120, 120) == 0);
+	// Less than a cell is that cell, and a view turned inside out is not a crash.
+	CHECK(in(5.2f, 2.2f, 5.4f, 2.4f) == 1 && in(5.2f, 12.2f, 5.4f, 12.4f) == 0);
+	CHECK(in(9, 12, 3, 9) == 0);
+	// In winter it is white everywhere, painted or not; a land that cannot be read has none.
+	land.Set(kSeasonWinter, 40, 20, types);
+	CHECK(in(3, 9, 13, 20) == 1);
+	land.Set(kSeasonWinter, 0, 0, {});
+	CHECK(in(0, 0, 1, 1) == 1);
+	land.Set(1, 0, 0, {});
+	CHECK(in(0, 0, 1, 1) == 0);
+	land.Set(1, 40, 20, {snow, snow});
+	CHECK(in(0, 0, 1, 1) == 0);
+	CHECK(SnowyLand().In(0, 0, 1000, 1000) == 0);
+}
+
+void it_falls_as_the_ground_is()
+{
+	// Over the snow, snow; over the rest, rain; over both, both, and never more than there would be of one.
+	CHECK(SnowOf(0) == 0 && SnowOf(0.15f) == 0 && SnowOf(0.85f) == 1 && SnowOf(1) == 1 && std::fabs(SnowOf(0.5f) - 0.5f) < 0.001f);
+	float before = 0;
+	for (float share = 0; share <= 1; share += 0.01f) {
+		CHECK(SnowOf(share) >= before);
+		before = SnowOf(share);
+	}
+	int mixed = 0;
+	for (uint32_t at = 0; at < 60 * kMinute; at += 1000) {
+		const WorldSky rain = Auto(at, 0), both = Auto(at, 0.5f), snow = Auto(at, 1);
+		CHECK(std::fabs(both.rain + both.snow - rain.rain) < 0.001f && std::fabs(rain.rain - snow.snow) < 0.001f);
+		CHECK(std::fabs(both.rain - both.snow) < 0.001f);
+		CHECK(rain.night == snow.night);
+		mixed += both.rain > 0;
+	}
+	CHECK(mixed > 100);
+}
+
+void no_lightning_over_snow()
+{
+	int green = 0;
+	bool white = false;
+	for (uint32_t at = 0; at < 20 * kMinute; at += 500) {
+		green += SkyAt(at, 0.2f, kSeed, kDayCycle, kWeatherAuto, true).strike != 0;
+		white = white || SkyAt(at, 0.8f, kSeed, kDayCycle, kWeatherAuto, true).strike;
+	}
+	CHECK(green > 100);
+	CHECK(!white);
 }
 
 void only_storms_strike()
@@ -292,7 +341,9 @@ int main()
 	winter_snows_the_rest_rains();
 	rain_is_the_exception();
 	trying_shows_it_soon_where_it_belongs();
-	it_snows_where_there_is_snow();
+	snow_in_view();
+	it_falls_as_the_ground_is();
+	no_lightning_over_snow();
 	only_storms_strike();
 	wind_comes_with_the_weather();
 	starts_clear();
