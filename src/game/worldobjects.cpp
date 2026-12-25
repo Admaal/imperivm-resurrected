@@ -28,6 +28,7 @@
 #include "game/chat.h"
 #include "game/gamelayout.h"
 #include "game/healthbars.h"
+#include "game/nightwindows.h"
 #include "game/worldpick.h"
 #include "game/worldsprites.h"
 
@@ -542,6 +543,8 @@ struct ClassKind {
 	// What it gives light with by night, and the side a gate looks to.
 	Fire fire = Fire::kNone;
 	int gateSide = -1;
+	// Its house of NightHouses(), or -1.
+	int house = -1;
 	bool animal = false, military = false, waterSteps = false;
 	// Whose it is shows from afar: what fights, the priests (BaseMage, which the game has among the peaceful) and the beasts a player
 	// summons. Not the sentries on the walls: they are the settlement's, which has its own line.
@@ -638,6 +641,14 @@ ObjectKind KindOf(char *obj)
 // The first letter of the classes of each people.
 const char kPeoples[] = {'R', 'M', 'C', 'I', 'B', 'G', 'E', 'T'};
 
+// The house of NightHouses() that a class is one of (`isA` tells of a name), or -1.
+template <class IsA> int HouseOf(const IsA &isA)
+{
+	const std::vector<NightHouse> &houses = NightHouses();
+	const auto at = std::find_if(houses.begin(), houses.end(), [&](const NightHouse &h) { return std::any_of(h.classes.begin(), h.classes.end(), isA); });
+	return at == houses.end() ? -1 : static_cast<int>(at - houses.begin());
+}
+
 bool AskClass(const char *cls, ClassKind &k)
 {
 	bool ok = true;
@@ -665,6 +676,7 @@ bool AskClass(const char *cls, ClassKind &k)
 			sprintf_s(numbered, "%cGate%d", people, GateSideNumber(side));
 			if (isA(name) || isA(numbered)) k.gateSide = side;
 		}
+		if (isA("BaseHouse") || isA("BaseTavern")) k.house = HouseOf(isA);
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
 		ok = false;
@@ -2470,6 +2482,39 @@ char *WorldObjectsPick(float x, float y, float z)
 }
 
 namespace {
+// The key of the foremost of the pictures of an object, the last of g_items from `first` on; 0 without any.
+uint64_t FrontKey(size_t first)
+{
+	uint64_t key = 0;
+	for (size_t i = first, at = g_order.size() - (g_items.size() - first); i < g_items.size(); i++, at++) {
+		if (g_items[i].kind == kSpriteIndexed || g_items[i].kind == kSpriteRgb) key = std::max(key, g_order[at].first);
+	}
+	return key;
+}
+
+// The windows of a house at (px, py) that are lit at this `clock`.
+template <class Push> void LightWindows(const NightHouse &house, int px, int py, uint32_t clock, const Push &push)
+{
+	const int dayNight = GetConfig().dayNight;
+	uint32_t dice = static_cast<uint32_t>(px) * 2654435761u ^ static_cast<uint32_t>(py) * 40503u;
+	for (const HouseWindow &w : house.windows) {
+		dice = dice * 1664525u + 1013904223u;
+		const float light = WindowLight(clock, dayNight, house.late, dice);
+		if (light <= 0) continue;
+		WorldSprite s;
+		s.kind = kSpriteWindow;
+		s.w = static_cast<float>(w.w) + 2 * kWindowGlow;
+		s.h = static_cast<float>(w.h) + 2 * kWindowGlow + static_cast<float>(std::abs(w.lean) * w.w) / 100;
+		s.x = static_cast<float>(px + w.x) - s.w / 2;
+		s.y = static_cast<float>(py + w.y) - s.h / 2;
+		s.cellX = static_cast<uint16_t>(kWindowUpright + w.lean);
+		// Each with its own lamp.
+		s.color = 0xff000000u | (0x3c + (dice >> 24 & 0x1f)) << 16 | (0x98 + (dice >> 16 & 0x1f)) << 8 | 0xff;
+		s.alpha = light * (0.93f + 0.07f * std::sin(static_cast<float>(clock % 1000000) / 190 + static_cast<float>(dice >> 20)));
+		push(s);
+	}
+}
+
 std::vector<SmokeSpot> g_smokes;
 
 // How the damaged buildings burn, now and then, in the log.
@@ -2693,6 +2738,9 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 				undo();
 				if (f.px >= view[0] && f.px < view[2] && f.py >= view[1] && f.py < view[3]) scene->missing++;
 			}
+		}
+		if (const int house = ClassOf(o.cls).house; house >= 0 && o.ptr != c.placing && Explored(c, o.wx, o.wy) > 0) {
+			if (const uint64_t key = FrontKey(first)) LightWindows(NightHouses()[static_cast<size_t>(house)], f.px, f.py, clock, [&](const WorldSprite &s) { push(key, s); });
 		}
 		const size_t shapes = g_items.size();
 		// Its selection ring among the rest as the game sorts it, its health bar over everything.
