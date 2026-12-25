@@ -16,8 +16,8 @@ const uint32_t kWeatherMs = 3 * 60000, kWeatherFadeMs = 40000;
 // One stretch in this many is wet, at least this hard.
 const uint32_t kWetOneIn = 3;
 const float kWetLeast = 0.65f;
-// How much of the day's light the clouds of the hardest rain take. By night there is none to take.
-const float kCloudsTake = 0.2f;
+// How much of each colour of the day's light the clouds of the hardest rain take. By night there is none to take.
+const float kCloudsTake[3] = {0.27f, 0.21f, 0.15f};
 
 float Smooth(float t)
 {
@@ -92,8 +92,7 @@ WorldSky SkyAt(uint32_t clock, int season, uint32_t seed, int dayNight, int weat
 	const float falls = weather == kWeatherClear ? 0 : weather == kWeatherAuto ? WetAt(clock, seed) : 1;
 	const bool snows = weather == kWeatherSnow || (weather == kWeatherAuto && season == kSeasonWinter);
 	(snows ? sky.snow : sky.rain) = falls;
-	const float kept = 1 - kCloudsTake * falls * (1 - sky.night);
-	for (float &c : sky.light) c *= kept;
+	for (int i = 0; i < 3; i++) sky.light[i] *= 1 - kCloudsTake[i] * falls * (1 - sky.night);
 	return sky;
 }
 

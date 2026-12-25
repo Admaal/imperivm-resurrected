@@ -246,6 +246,8 @@ void LoadConfig()
 	g_config.liveMap = ini.Flag("Map", "LiveMap", true);
 	g_config.minimapRoutes = ini.Flag("Map", "MinimapRoutes", true);
 	g_config.unitRoutes = ini.Clamped("Map", "UnitRoutes", 0, 0, 2);
+	g_config.dayNight = ini.Clamped("Map", "DayNight", 0, 0, 2);
+	g_config.weather = ini.Clamped("Map", "Weather", 0, 0, 3);
 
 	g_config.modOverrides = ini.Flag("Mods", "Override", true);
 	if (!ParseLogLevel(ini.Text("Debug", "LogLevel", "info", kShortText), g_config.logLevel)) g_config.logLevel = kLogInfo;
@@ -365,6 +367,8 @@ void SaveConfig()
 	ini.WriteFlag("Map", "LiveMap", g_config.liveMap);
 	ini.WriteFlag("Map", "MinimapRoutes", g_config.minimapRoutes);
 	ini.WriteNumber("Map", "UnitRoutes", g_config.unitRoutes);
+	ini.WriteNumber("Map", "DayNight", g_config.dayNight);
+	ini.WriteNumber("Map", "Weather", g_config.weather);
 	ini.WriteFlag("Game", "CrashFix", g_config.crashFix);
 	ini.WriteFlag("Mods", "Override", g_config.modOverrides);
 	ini.WriteFlag("Display", "ShowPerformance", g_config.showPerf);

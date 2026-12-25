@@ -886,6 +886,35 @@ bool RefreshCaves()
 	return !same;
 }
 
+struct SkyFacts {
+	uint32_t clock = 0;
+	int season = 0, races[layout::kPlayerCount] = {};
+};
+
+bool ReadSkyFacts(SkyFacts &f)
+{
+	__try {
+		const char *game = static_cast<const char *>(Game());
+		if (!game) return false;
+		f.clock = Field<uint32_t>(game, layout::kGameClock);
+		f.season = Field<int>(game, layout::kGameSeason);
+		for (int i = 0; i < layout::kPlayerCount; i++) f.races[i] = Field<int>(layout::PlayerAt(game, i), layout::kPlayerRace);
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+}
+
+// The sky of the match as this computer draws it; the light of day when it cannot be read.
+WorldSky SkyNow()
+{
+	SkyFacts f;
+	if (!ReadSkyFacts(f)) return WorldSky();
+	const int bounds[4] = {g_cam.bounds.left, g_cam.bounds.top, g_cam.bounds.right, g_cam.bounds.bottom};
+	return SkyAt(f.clock, f.season, SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight, GetConfig().weather);
+}
+
 void Capture(bool now, float toZ)
 {
 	perf::SpanTimer span(perf::kSpanScene);
@@ -930,6 +959,7 @@ void Capture(bool now, float toZ)
 	frame->bounds = g_cam.bounds;
 	frame->scene = g_lastScene;
 	frame->water = WorldTerrainWaterNow();
+	frame->sky = SkyNow();
 	frame->fogShaded = WorldFogShaded();
 	if (minimap) {
 		frame->minimap = g_mini.at;

@@ -5,7 +5,8 @@
 // (game/worldsprites.h) and coloured here. From a back-buffer pixel a projected pixel on (look.y 1) each shows one texel, as the game's own
 // blitters; below, each pixel is the mean of what it covers (the quad grows half a pixel each way so its rim is covered in part too), up to
 // six taps a side: nothing is dropped, so nothing flickers as the camera moves. The constants are the strips'; with army.x 1 each shape
-// is of its instance's colour alone, as strong as army.y.
+// is of its instance's colour alone, as strong as army.y. army.zw: 1 / the back buffer's size when the hour shades the world (shade.hlsl), else 0:
+// what tells the player something (the bars and the rings) keeps its light.
 cbuffer Sprites : register(b0) { float4 cam; float4 ndc; float4 look; float4 army; };
 Texture2D<float4> palettes : register(t0);
 Texture2DArray<uint> atlas0 : register(t1);
@@ -14,6 +15,8 @@ Texture2DArray<uint> atlas2 : register(t3);
 Texture2DArray<uint> atlas3 : register(t4);
 Texture2DArray<uint> atlas4 : register(t5);
 Texture2DArray<uint> atlas5 : register(t6);
+Texture2D<float4> light : register(t7);
+SamplerState soft : register(s2);
 struct VIn {
 	float4 rect : RECT; uint4 cell : CELL; uint4 look : LOOK; float4 color : COLOR; float alpha : ALPHA; int2 back : BACK; uint vid : SV_VertexID;
 };
@@ -115,6 +118,7 @@ float4 PS(VOut i) : SV_Target {
 	}
 	if (army.x > 0) return float4(i.color.rgb, 1) * c.a * army.y;
 	c *= i.alpha;
+	[branch] if (army.z > 0 && i.look.x < 6) c.rgb *= 2 * light.SampleLevel(soft, i.pos.xy * army.zw, 0).rgb;
 	c.rgb *= look.x;
 	return c;
 }

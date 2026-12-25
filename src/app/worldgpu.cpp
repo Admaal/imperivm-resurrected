@@ -19,6 +19,7 @@
 #include "app/worldlabels.h"
 #include "core/log.h"
 #include "game/routedots.h"
+#include "game/sky.h"
 #include "game/worldcam.h"
 #include "game/worldfog.h"
 #include "game/worldobjects.h"
@@ -51,6 +52,10 @@ struct FogConstants {
 struct OwnedConstants {
 	float cam[4], grid[4], opts[4], more[4], soft[4];
 };
+struct WeatherConstants {
+	float at[4], what[4], light[4], size[4];
+};
+static_assert(sizeof(WeatherConstants) <= sizeof(SpriteConstants), "they share the sprites' buffer");
 
 template <class T> void SafeRelease(T *&p)
 {
@@ -63,12 +68,12 @@ template <class T> void SafeRelease(T *&p)
 struct Resources {
 	bool tried = false, ok = false;
 	ID3D11Device *dev = nullptr;
-	ID3D11VertexShader *quadVs = nullptr, *stripVs = nullptr, *spriteVs = nullptr, *seenVs = nullptr, *fogVs = nullptr, *routeVs = nullptr, *dotVs = nullptr, *zoneVs = nullptr, *armyVs = nullptr, *closeVs = nullptr, *foamVs = nullptr;
-	ID3D11PixelShader *quadPs = nullptr, *stripPs = nullptr, *spritePs = nullptr, *seenPs = nullptr, *fogPs = nullptr, *routePs = nullptr, *dotPs = nullptr, *zonePs = nullptr, *armyPs = nullptr, *closePs = nullptr, *foamPs = nullptr;
-	ID3D11InputLayout *stripLayout = nullptr, *spriteLayout = nullptr, *seenLayout = nullptr, *routeLayout = nullptr, *zoneLayout = nullptr, *foamLayout = nullptr;
+	ID3D11VertexShader *quadVs = nullptr, *stripVs = nullptr, *spriteVs = nullptr, *seenVs = nullptr, *fogVs = nullptr, *routeVs = nullptr, *dotVs = nullptr, *zoneVs = nullptr, *armyVs = nullptr, *closeVs = nullptr, *foamVs = nullptr, *lightVs = nullptr, *shadeVs = nullptr, *weatherVs = nullptr;
+	ID3D11PixelShader *quadPs = nullptr, *stripPs = nullptr, *spritePs = nullptr, *seenPs = nullptr, *fogPs = nullptr, *routePs = nullptr, *dotPs = nullptr, *zonePs = nullptr, *armyPs = nullptr, *closePs = nullptr, *foamPs = nullptr, *lightPs = nullptr, *shadePs = nullptr, *weatherPs = nullptr;
+	ID3D11InputLayout *stripLayout = nullptr, *spriteLayout = nullptr, *seenLayout = nullptr, *routeLayout = nullptr, *zoneLayout = nullptr, *foamLayout = nullptr, *lightLayout = nullptr;
 	ID3D11Buffer *quadCb = nullptr, *spriteCb = nullptr, *seenCb = nullptr, *fogCb = nullptr, *ownedCb = nullptr;
 	ID3D11RasterizerState *scissor = nullptr;
-	ID3D11BlendState *premultiplied = nullptr, *brightest = nullptr, *multiply = nullptr;
+	ID3D11BlendState *premultiplied = nullptr, *brightest = nullptr, *multiply = nullptr, *add = nullptr, *twice = nullptr;
 	ID3D11SamplerState *linear = nullptr, *point = nullptr, *tiled = nullptr, *tiledPoint = nullptr;
 	// The far land (game/worldterrain.h): one texture with every mip level, made again from its strips with GenerateMips.
 	DXGI_FORMAT landFormat = DXGI_FORMAT_UNKNOWN;
@@ -143,6 +148,12 @@ struct Resources {
 	ID3D11RenderTargetView *seenRtv = nullptr;
 	uint64_t exploredId = 0;
 	int fogCols = 0, fogRows = 0;
+	// The light of the hour and of its fires (shaders/light.hlsl), a kLightShrink-th of the back buffer's size, and the fires.
+	ID3D11ShaderResourceView *lightSrv = nullptr;
+	ID3D11RenderTargetView *lightRtv = nullptr;
+	int lightW = 0, lightH = 0;
+	ID3D11Buffer *lights = nullptr;
+	UINT lightRoom = 0, lightCount = 0;
 	float fogX0 = 0, fogY0 = 0, fogCell = 1;
 	// The match the textures above are of (game/worldzoom.h's WorldZoomMatchSerial).
 	uint64_t match = 0;
@@ -162,6 +173,19 @@ const size_t kPicturesAFrame = static_cast<size_t>(12) << 20;
 const size_t kAtlasArrayBytes = static_cast<size_t>(kWorldAtlasSide) * kWorldAtlasSide * kWorldAtlasArrayPages;
 // What is out of sight is this dark.
 const float kOutOfSight = 0.5f;
+// The light of the hour is soft: it is drawn this many times smaller.
+const int kLightShrink = 4;
+// Where the sprites' shader reads it, after the palettes and the atlas.
+const UINT kLightSlot = 1 + kWorldAtlasArrays;
+// From afar the drops that break on the ground are too small to be drawn: whole from the second of these on.
+const float kSplashesFromZ = 0.5f, kSplashesWholeZ = 0.9f;
+// The seconds of what moves on its own begin again after this many, or they would lose their decimals.
+const double kSecondsMost = 600;
+// What falls (shaders/weather.hlsl): one drop, flake or drop that breaks on the ground for each of these pixels of the design at its hardest,
+// and no more than this many of each.
+enum { kFallDrops = 0, kFallFlakes = 1, kFallSplashes = 2 };
+const float kDropsEvery = 600, kFlakesEvery = 330, kSplashesEvery = 1800;
+const float kFallMost = 24000;
 
 struct Timing {
 	int64_t freq = 0, since = 0, total = 0, worst = 0;
@@ -221,6 +245,13 @@ void ReleaseShapes()
 	g.shapesW = g.shapesH = 0;
 }
 
+void ReleaseLight()
+{
+	SafeRelease(g.lightRtv);
+	SafeRelease(g.lightSrv);
+	g.lightW = g.lightH = 0;
+}
+
 void ReleaseAtlas()
 {
 	for (int i = 0; i < kWorldAtlasArrays; i++) {
@@ -243,6 +274,9 @@ void ReleaseMatch()
 {
 	ReleaseFog();
 	ReleaseShapes();
+	ReleaseLight();
+	SafeRelease(g.lights);
+	g.lightRoom = g.lightCount = 0;
 	SafeRelease(g.zones);
 	SafeRelease(g.armies);
 	SafeRelease(g.outlines);
@@ -282,6 +316,8 @@ void ReleaseAll()
 	SafeRelease(g.tiled);
 	SafeRelease(g.point);
 	SafeRelease(g.linear);
+	SafeRelease(g.twice);
+	SafeRelease(g.add);
 	SafeRelease(g.multiply);
 	SafeRelease(g.brightest);
 	SafeRelease(g.premultiplied);
@@ -291,12 +327,16 @@ void ReleaseAll()
 	SafeRelease(g.seenCb);
 	SafeRelease(g.spriteCb);
 	SafeRelease(g.quadCb);
+	SafeRelease(g.lightLayout);
 	SafeRelease(g.foamLayout);
 	SafeRelease(g.zoneLayout);
 	SafeRelease(g.routeLayout);
 	SafeRelease(g.seenLayout);
 	SafeRelease(g.spriteLayout);
 	SafeRelease(g.stripLayout);
+	SafeRelease(g.weatherPs);
+	SafeRelease(g.shadePs);
+	SafeRelease(g.lightPs);
 	SafeRelease(g.foamPs);
 	SafeRelease(g.armyPs);
 	SafeRelease(g.closePs);
@@ -308,6 +348,9 @@ void ReleaseAll()
 	SafeRelease(g.spritePs);
 	SafeRelease(g.stripPs);
 	SafeRelease(g.quadPs);
+	SafeRelease(g.weatherVs);
+	SafeRelease(g.shadeVs);
+	SafeRelease(g.lightVs);
 	SafeRelease(g.foamVs);
 	SafeRelease(g.armyVs);
 	SafeRelease(g.closeVs);
@@ -349,6 +392,9 @@ bool Create(ID3D11Device *dev)
 		{Shader::kArmy, &g.armyVs, &g.armyPs},
 		{Shader::kClose, &g.closeVs, &g.closePs},
 		{Shader::kFoam, &g.foamVs, &g.foamPs},
+		{Shader::kLight, &g.lightVs, &g.lightPs},
+		{Shader::kShade, &g.shadeVs, &g.shadePs},
+		{Shader::kWeather, &g.weatherVs, &g.weatherPs},
 	};
 	bool ok = true;
 	for (const auto &s : shaders) {
@@ -378,6 +424,15 @@ bool Create(ID3D11Device *dev)
 		{"OF", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 8, D3D11_INPUT_PER_INSTANCE_DATA, 1},
 	};
 	layout(foam, 2, Shader::kFoam, &g.foamLayout);
+	static_assert(sizeof(WorldLight) == 24, "the presenter reads 24 bytes a light");
+	const D3D11_INPUT_ELEMENT_DESC light[] = {
+		{"AT", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+		{"REACH", 0, DXGI_FORMAT_R32_FLOAT, 0, 8, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+		{"FLAME", 0, DXGI_FORMAT_R32_FLOAT, 0, 12, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+		{"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+		{"PHASE", 0, DXGI_FORMAT_R32_FLOAT, 0, 20, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+	};
+	layout(light, 5, Shader::kLight, &g.lightLayout);
 	const D3D11_INPUT_ELEMENT_DESC viewer[] = {{"VIEWER", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1}};
 	const D3D11_INPUT_ELEMENT_DESC route[] = {
 		{"ENDS", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -426,6 +481,13 @@ bool Create(ID3D11Device *dev)
 	rt.DestBlendAlpha = D3D11_BLEND_ONE;
 	rt.BlendOp = rt.BlendOpAlpha = D3D11_BLEND_OP_ADD;
 	ok = ok && SUCCEEDED(dev->CreateBlendState(&bd, &g.multiply));
+	rt.SrcBlend = rt.DestBlend = rt.SrcBlendAlpha = rt.DestBlendAlpha = D3D11_BLEND_ONE;
+	ok = ok && SUCCEEDED(dev->CreateBlendState(&bd, &g.add));
+	// Twice what is there by what is drawn.
+	rt.SrcBlend = D3D11_BLEND_DEST_COLOR;
+	rt.DestBlend = D3D11_BLEND_SRC_COLOR;
+	rt.SrcBlendAlpha = D3D11_BLEND_ZERO;
+	ok = ok && SUCCEEDED(dev->CreateBlendState(&bd, &g.twice));
 
 	D3D11_SAMPLER_DESC smp = {};
 	smp.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
@@ -965,7 +1027,7 @@ void PrepareFrame(ID3D11DeviceContext *ctx, const WorldFrame &frame, const World
 		if (!FillInstances(ctx, g.landInstances, g.landRoom, frame.land.data(), frame.land.size(), sizeof(WorldLandStrip), g.landCount)) g.landCount = 0;
 	}
 	if (!scene) {
-		g.spriteCount = g.viewerCount = g.zoneCount = g.armyCount = g.outlineCount = 0;
+		g.spriteCount = g.viewerCount = g.zoneCount = g.armyCount = g.outlineCount = g.lightCount = 0;
 		g.sceneSerial = 0;
 		return;
 	}
@@ -979,6 +1041,7 @@ void PrepareFrame(ID3D11DeviceContext *ctx, const WorldFrame &frame, const World
 	if (!FillInstances(ctx, g.armies, g.armyRoom, scene->armies.data(), scene->armies.size(), sizeof(WorldSprite), g.armyCount)) g.armyCount = 0;
 	if (!FillInstances(ctx, g.outlines, g.outlineRoom, scene->outlines.data(), scene->outlines.size(), sizeof(WorldSprite), g.outlineCount))
 		g.outlineCount = 0;
+	if (!FillInstances(ctx, g.lights, g.lightRoom, scene->lights.data(), scene->lights.size(), sizeof(WorldLight), g.lightCount)) g.lightCount = 0;
 	UpdateExplored(ctx, scene->explored.get(), frame.fogShaded);
 }
 
@@ -1050,9 +1113,9 @@ void WaterConstant(float out[4], const WorldWaterNow &now)
 }
 
 // The instances of `vb`: strips of land or (`sprites`) what WorldSprite says, `back` of the way to where each was before; with `army`
-// above 0, their shapes alone, as strong as that. For the strips `back` is how many seconds since their scene, and `share` how strong they are.
+// above 0, their shapes alone, as strong as that; `lit`: in the light of the hour (DrawLight). For the strips `back` is how many seconds since their scene, and `share` how strong they are.
 void DrawInstances(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, bool crisp, ID3D11Buffer *vb, UINT count, bool sprites,
-	float back = 0, float army = 0, const WorldWaterNow *water = nullptr, float share = 1)
+	float back = 0, float army = 0, const WorldWaterNow *water = nullptr, float share = 1, bool lit = false)
 {
 	if (!vb || !count || (!sprites && !g.nearSrv)) return;
 	SpriteConstants c = {};
@@ -1068,6 +1131,11 @@ void DrawInstances(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const Worl
 	c.army[0] = army > 0 ? 1.0f : 0.0f;
 	c.army[1] = army;
 	if (water) WaterConstant(c.army, *water);
+	if (sprites && lit) {
+		c.army[2] = 1.0f / t.bbW;
+		c.army[3] = 1.0f / t.bbH;
+		ctx->PSSetShaderResources(kLightSlot, 1, &g.lightSrv);
+	}
 	if (!SetConstants(ctx, g.spriteCb, &c, sizeof(c))) return;
 	const UINT stride = sprites ? sizeof(WorldSprite) : sizeof(WorldLandStrip), offset = 0;
 	ctx->IASetInputLayout(sprites ? g.spriteLayout : g.stripLayout);
@@ -1095,6 +1163,149 @@ void DrawInstances(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const Worl
 	const UINT zero = 0;
 	ctx->IASetVertexBuffers(0, 1, &nothing, &zero, &zero);
 	ctx->IASetInputLayout(nullptr);
+}
+
+// The seconds of what moves on its own, whatever the match does: the fires, the rain and the snow.
+float SecondsNow()
+{
+	LARGE_INTEGER now;
+	QueryPerformanceCounter(&now);
+	return g_timing.freq > 0 ? static_cast<float>(std::fmod(static_cast<double>(now.QuadPart) / static_cast<double>(g_timing.freq), kSecondsMost)) : 0;
+}
+
+bool MakeLight(int w, int h)
+{
+	if (g.lightW == w && g.lightH == h) return g.lightRtv != nullptr;
+	ReleaseLight();
+	// One that could not be made is not tried again with each frame.
+	g.lightW = w;
+	g.lightH = h;
+	D3D11_TEXTURE2D_DESC td = {};
+	td.Width = static_cast<UINT>(w);
+	td.Height = static_cast<UINT>(h);
+	td.MipLevels = 1;
+	td.ArraySize = 1;
+	td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	td.SampleDesc.Count = 1;
+	td.Usage = D3D11_USAGE_DEFAULT;
+	td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+	ID3D11Texture2D *texture = nullptr;
+	const bool ok = SUCCEEDED(g.dev->CreateTexture2D(&td, nullptr, &texture)) && SUCCEEDED(g.dev->CreateShaderResourceView(texture, nullptr, &g.lightSrv)) &&
+		SUCCEEDED(g.dev->CreateRenderTargetView(texture, nullptr, &g.lightRtv));
+	SafeRelease(texture);
+	if (ok) return true;
+	ReleaseLight();
+	g.lightW = w;
+	g.lightH = h;
+	LogE("render", "world: the picture of the light (%d x %d) could not be made; it is always day", w, h);
+	return false;
+}
+
+// The fires: the light each throws, or (`flames`) their flames over the world.
+void DrawFires(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const WorldSky &sky, float seconds, bool flames)
+{
+	if (!g.lightCount || sky.night <= 0) return;
+	SpriteConstants c = {};
+	CameraConstant(c.cam, t, cam, false);
+	c.ndc[0] = 2.0f / t.bbW;
+	c.ndc[1] = -2.0f / t.bbH;
+	c.ndc[2] = -1.0f;
+	c.ndc[3] = 1.0f;
+	c.look[0] = sky.night * (flames ? t.brightness : 1.0f);
+	c.look[1] = seconds;
+	c.look[2] = flames ? 1.0f : 0.0f;
+	if (!SetConstants(ctx, g.spriteCb, &c, sizeof(c))) return;
+	const UINT stride = sizeof(WorldLight), offset = 0;
+	ctx->IASetInputLayout(g.lightLayout);
+	ctx->IASetVertexBuffers(0, 1, &g.lights, &stride, &offset);
+	ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+	ctx->VSSetShader(g.lightVs, nullptr, 0);
+	ctx->PSSetShader(g.lightPs, nullptr, 0);
+	ctx->VSSetConstantBuffers(0, 1, &g.spriteCb);
+	ctx->PSSetConstantBuffers(0, 1, &g.spriteCb);
+	ctx->OMSetBlendState(flames ? g.premultiplied : g.add, nullptr, 0xffffffffu);
+	ctx->DrawInstanced(4, g.lightCount, 0, 0);
+	ID3D11Buffer *nothing = nullptr;
+	const UINT zero = 0;
+	ctx->IASetVertexBuffers(0, 1, &nothing, &zero, &zero);
+	ctx->IASetInputLayout(nullptr);
+}
+
+// The light of the hour, with what the fires add to it, into its own picture (half of it, as shaders/light.hlsl says). False when the world is drawn as by day. It leaves the
+// picture as the target.
+bool DrawLight(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const WorldSky &sky, float seconds)
+{
+	if (!sky.Shades()) return false;
+	WorldGpuTarget shrunk = t;
+	shrunk.bbW = std::max(1, t.bbW / kLightShrink);
+	shrunk.bbH = std::max(1, t.bbH / kLightShrink);
+	if (!MakeLight(shrunk.bbW, shrunk.bbH)) return false;
+	shrunk.scale = t.scale / kLightShrink;
+	shrunk.marginX = t.marginX / kLightShrink;
+	shrunk.marginY = t.marginY / kLightShrink;
+	ID3D11ShaderResourceView *none = nullptr;
+	ctx->PSSetShaderResources(0, 1, &none);
+	ctx->PSSetShaderResources(kLightSlot, 1, &none);
+	const float ambient[4] = {sky.light[0] / 2, sky.light[1] / 2, sky.light[2] / 2, 1};
+	ctx->ClearRenderTargetView(g.lightRtv, ambient);
+	ctx->OMSetRenderTargets(1, &g.lightRtv, nullptr);
+	const D3D11_VIEWPORT vp = {0, 0, static_cast<float>(shrunk.bbW), static_cast<float>(shrunk.bbH), 0, 1};
+	ctx->RSSetViewports(1, &vp);
+	ctx->RSSetState(nullptr);
+	DrawFires(ctx, shrunk, cam, sky, seconds, false);
+	return true;
+}
+
+// The land in the light of the hour. What stands on it takes it as it is drawn (DrawInstances).
+void DrawShade(ID3D11DeviceContext *ctx, const WorldGpuTarget &t)
+{
+	const float size[4] = {1.0f / t.bbW, 1.0f / t.bbH, 0, 0};
+	if (!SetConstants(ctx, g.spriteCb, size, sizeof(size))) return;
+	ctx->PSSetShaderResources(0, 1, &g.lightSrv);
+	ctx->PSSetSamplers(0, 1, &g.linear);
+	ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+	ctx->VSSetShader(g.shadeVs, nullptr, 0);
+	ctx->PSSetShader(g.shadePs, nullptr, 0);
+	ctx->PSSetConstantBuffers(0, 1, &g.spriteCb);
+	ctx->OMSetBlendState(g.twice, nullptr, 0xffffffffu);
+	ctx->Draw(4, 0);
+}
+
+// What falls: `hard`, 0 to 1, is how much of it, `every` how many pixels of the design there are for each at its hardest.
+void DrawFalling(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, WeatherConstants &c, int what, float hard, float every, float strong)
+{
+	const float px = c.what[1];
+	const UINT count = static_cast<UINT>(std::min(hard * static_cast<float>(t.bbW) * static_cast<float>(t.bbH) / (px * px * every), kFallMost));
+	if (!count || strong <= 0) return;
+	c.what[0] = static_cast<float>(what);
+	c.what[2] = strong;
+	if (!SetConstants(ctx, g.spriteCb, &c, sizeof(c))) return;
+	ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+	ctx->VSSetShader(g.weatherVs, nullptr, 0);
+	ctx->PSSetShader(g.weatherPs, nullptr, 0);
+	ctx->VSSetConstantBuffers(0, 1, &g.spriteCb);
+	ctx->PSSetConstantBuffers(0, 1, &g.spriteCb);
+	ctx->OMSetBlendState(g.premultiplied, nullptr, 0xffffffffu);
+	ctx->DrawInstanced(4, count, 0, 0);
+}
+
+void DrawWeather(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, bool crisp, const WorldSky &sky, float seconds)
+{
+	if (!sky.Falls()) return;
+	float at[4];
+	CameraConstant(at, t, cam, crisp);
+	WeatherConstants c = {};
+	c.at[0] = at[1];
+	c.at[1] = at[2];
+	c.at[2] = seconds;
+	c.what[1] = std::max(t.scale, 0.5f);
+	for (int i = 0; i < 3; i++) c.light[i] = sky.light[i] * t.brightness;
+	c.size[0] = static_cast<float>(t.bbW);
+	c.size[1] = static_cast<float>(t.bbH);
+	c.size[2] = at[0];
+	DrawFalling(ctx, t, c, kFallDrops, sky.rain, kDropsEvery, 1);
+	DrawFalling(ctx, t, c, kFallSplashes, sky.rain, kSplashesEvery, std::clamp((cam.z - kSplashesFromZ) / (kSplashesWholeZ - kSplashesFromZ), 0.0f, 1.0f));
+	DrawFalling(ctx, t, c, kFallFlakes, sky.snow, kFlakesEvery, 1);
 }
 
 // The foam of the shores, at the frame of now.
@@ -1909,6 +2120,8 @@ bool WorldGpuDraw(ID3D11Device *dev, ID3D11DeviceContext *ctx, const WorldGpuTar
 	// Without its fog, its land or its objects the world is not drawn: the game goes on drawing its own.
 	if (blind || !g.landSrv || g.atlasFailed) return false;
 	const bool crisp = !cam.stretched && cam.z * t.scale >= 0.999f;
+	const float seconds = SecondsNow();
+	const bool lit = DrawLight(ctx, t, cam, frame.sky, seconds);
 
 	D3D11_VIEWPORT vp = {0, 0, static_cast<float>(t.bbW), static_cast<float>(t.bbH), 0, 1};
 	ctx->RSSetViewports(1, &vp);
@@ -1950,10 +2163,13 @@ bool WorldGpuDraw(ID3D11Device *dev, ID3D11DeviceContext *ctx, const WorldGpuTar
 			DrawInstances(ctx, t, cam, crisp, g.landInstances, g.landCount, false, std::max(0.0f, since), 0, &frame.water, ShownAt(cam.z, kWorldNearFromZ, kWorldNearWholeZ));
 		}
 		DrawFoam(ctx, t, cam, crisp, frame.water);
+		if (lit) DrawShade(ctx, t);
 		// Its fog comes over it as over the land.
 		if (scene && scene->epoch == g.epoch) DrawZones(ctx, t, cam, crisp, false, false);
 		// A scene of a match gone points at pictures that are no more.
-		if (scene && scene->epoch == g.epoch) DrawInstances(ctx, t, cam, crisp, g.sprites, g.spriteCount, true, shown.back);
+		if (scene && scene->epoch == g.epoch) DrawInstances(ctx, t, cam, crisp, g.sprites, g.spriteCount, true, shown.back, 0, nullptr, 1, lit);
+		if (lit && scene && scene->epoch == g.epoch) DrawFires(ctx, t, cam, frame.sky, seconds, true);
+		DrawWeather(ctx, t, cam, crisp, frame.sky, seconds);
 		if (frame.fogShaded || seen) DrawFog(ctx, t, cam, crisp, seen);
 		const bool fogged = frame.fogShaded && FogReady();
 		if (scene && scene->epoch == g.epoch) DrawZones(ctx, t, cam, crisp, true, fogged);
@@ -1970,8 +2186,8 @@ bool WorldGpuDraw(ID3D11Device *dev, ID3D11DeviceContext *ctx, const WorldGpuTar
 		if (box) DrawBox(ctx, t, cam, crisp, box);
 	}
 	DrawMinimap(ctx, t, cam, frame, seen);
-	ID3D11ShaderResourceView *none[1 + kWorldAtlasArrays] = {};
-	ctx->PSSetShaderResources(0, 1 + kWorldAtlasArrays, none);
+	ID3D11ShaderResourceView *none[kLightSlot + 1] = {};
+	ctx->PSSetShaderResources(0, kLightSlot + 1, none);
 	ctx->RSSetState(nullptr);
 	ctx->OMSetBlendState(g.premultiplied, nullptr, 0xffffffffu);
 	LARGE_INTEGER end;

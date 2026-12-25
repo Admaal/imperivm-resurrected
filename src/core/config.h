@@ -97,6 +97,8 @@ struct Config {
 	bool minimapRoutes = true;
 	// [Map] UnitRoutes: the route of what is selected (kUnitRoutesWhole and the others of game/unitroutes.h).
 	int unitRoutes = 0;
+	// [Map] DayNight and Weather: the hour and the weather the map is drawn in, on this PC (kDayCycle, kWeatherAuto and the others of game/sky.h).
+	int dayNight = 0, weather = 0;
 
 	bool modOverrides = true;
 
