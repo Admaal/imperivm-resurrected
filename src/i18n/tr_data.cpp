@@ -3887,6 +3887,7 @@ extern const TrRow kTrRows[] = {
 	{"Turns all the sound of the game up or down at once.", "Sube o baja todo el sonido del juego a la vez.", "Alza o abbassa tutto l'audio del gioco insieme."},
 	{"The music of the menus and of the games.", "La música de los menús y de las partidas.", "La musica dei menu e delle partite."},
 	{"Fighting, buildings, steps and the other noises of the game.", "Combates, edificios, pasos y los demás ruidos del juego.", "Combattimenti, edifici, passi e gli altri rumori del gioco."},
+	{"The rain over the map, while it rains. At 0 it is not heard.", "La lluvia sobre el mapa, mientras llueve. A 0 no se oye.", "La pioggia sulla mappa, mentre piove. A 0 non si sente."},
 	{"The wind, the birds, the sea and the other background sounds of the map.", "El viento, los pájaros, el mar y los demás sonidos de fondo del mapa.", "Il vento, gli uccelli, il mare e gli altri suoni di fondo della mappa."},
 	{"What the units say when you select them or give them an order.", "Lo que dicen las unidades al seleccionarlas o darles una orden.", "Ciò che dicono le unità quando le selezioni o dai loro un ordine."},
 	{"The dialogues of the adventures and the campaigns.", "Los diálogos de las aventuras y las campañas.", "I dialoghi delle avventure e delle campagne."},

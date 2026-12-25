@@ -102,8 +102,35 @@ std::vector<float> RainLoop(unsigned rate, float seconds)
 	return loop;
 }
 
-float RainGain(float rain, int nature)
+float RainGain(float rain, int volume)
 {
-	const float volume = static_cast<float>(std::clamp(nature, 0, 100)) / 100.0f;
-	return std::sqrt(std::clamp(rain, 0.0f, 1.0f)) * std::pow(volume, 1.5f);
+	return std::sqrt(std::clamp(rain, 0.0f, 1.0f)) * std::pow(static_cast<float>(std::clamp(volume, 0, 100)) / 100.0f, 1.5f);
+}
+
+std::vector<uint8_t> RainSample()
+{
+	const unsigned rate = 48000, channels = 2, align = channels * 2;
+	const std::vector<float> loop = RainLoop(rate, 4);
+	std::vector<uint8_t> wav;
+	wav.reserve(44 + loop.size() * 2);
+	const auto text = [&](const char *t) { wav.insert(wav.end(), t, t + 4); };
+	const auto put = [&](uint32_t v, int bytes) {
+		for (int i = 0; i < bytes; i++) wav.push_back(static_cast<uint8_t>(v >> (8 * i)));
+	};
+	const uint32_t bytes = static_cast<uint32_t>(loop.size() * 2);
+	text("RIFF");
+	put(36 + bytes, 4);
+	text("WAVE");
+	text("fmt ");
+	put(16, 4);
+	put(1, 2);
+	put(channels, 2);
+	put(rate, 4);
+	put(rate * align, 4);
+	put(align, 2);
+	put(16, 2);
+	text("data");
+	put(bytes, 4);
+	for (float v : loop) put(static_cast<uint16_t>(static_cast<int16_t>(v * 32000)), 2);
+	return wav;
 }

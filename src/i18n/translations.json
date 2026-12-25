@@ -3880,6 +3880,7 @@
 {"en":"Turns all the sound of the game up or down at once.","es":"Sube o baja todo el sonido del juego a la vez.","it":"Alza o abbassa tutto l'audio del gioco insieme."},
 {"en":"The music of the menus and of the games.","es":"La música de los menús y de las partidas.","it":"La musica dei menu e delle partite."},
 {"en":"Fighting, buildings, steps and the other noises of the game.","es":"Combates, edificios, pasos y los demás ruidos del juego.","it":"Combattimenti, edifici, passi e gli altri rumori del gioco."},
+{"en":"The rain over the map, while it rains. At 0 it is not heard.","es":"La lluvia sobre el mapa, mientras llueve. A 0 no se oye.","it":"La pioggia sulla mappa, mentre piove. A 0 non si sente."},
 {"en":"The wind, the birds, the sea and the other background sounds of the map.","es":"El viento, los pájaros, el mar y los demás sonidos de fondo del mapa.","it":"Il vento, gli uccelli, il mare e gli altri suoni di fondo della mappa."},
 {"en":"What the units say when you select them or give them an order.","es":"Lo que dicen las unidades al seleccionarlas o darles una orden.","it":"Ciò che dicono le unità quando le selezioni o dai loro un ordine."},
 {"en":"The dialogues of the adventures and the campaigns.","es":"Los diálogos de las aventuras y las campañas.","it":"I dialoghi delle avventure e delle campagne."},

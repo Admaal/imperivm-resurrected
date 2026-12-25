@@ -206,6 +206,7 @@ void LoadConfig()
 	g_config.masterVolume = ini.Clamped("Sound", "MasterVolume", 100, 0, 100);
 	g_config.natureVolume = ini.Number("Sound", "NatureVolume", -1);
 	if (g_config.natureVolume < 1 || g_config.natureVolume > 100) g_config.natureVolume = -1;
+	g_config.rainVolume = ini.Clamped("Sound", "RainVolume", kRainVolume, 0, 100);
 	g_config.conversationVolume = ini.Number("Sound", "ConversationVolume", 50);
 	if (g_config.conversationVolume < 1 || g_config.conversationVolume > 100) g_config.conversationVolume = 50;
 	g_config.outputDevice = ini.Text("Sound", "OutputDevice", "", kDeviceText);
@@ -401,6 +402,7 @@ void SaveConfig()
 	// Without the key, nature sounds follow the effects volume.
 	ini.WriteNumberOrRemove("Sound", "NatureVolume", g_config.natureVolume, g_config.natureVolume > 0);
 	ini.WriteNumber("Sound", "ConversationVolume", g_config.conversationVolume);
+	ini.WriteNumber("Sound", "RainVolume", g_config.rainVolume);
 	ini.Write("Sound", "OutputDevice", g_config.outputDevice);
 	ini.WriteFlag("League", "ChatBadges", g_config.chatBadges);
 	ini.WriteFlag("League", "MatchFoundSound", g_config.matchFoundSound);

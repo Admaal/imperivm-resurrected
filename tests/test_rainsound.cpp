@@ -114,7 +114,27 @@ void it_goes_with_the_rain_and_the_volume()
 	CHECK(RainGain(1, 0) == 0);
 	CHECK(RainGain(1, 100) > RainGain(1, 50) && RainGain(1, 50) > RainGain(1, 10) && RainGain(1, 10) > 0);
 	CHECK(RainGain(1, 50) > RainGain(0.5f, 50) && RainGain(0.5f, 50) > 0);
-	CHECK(RainGain(1, 100) <= 1 && RainGain(9, 900) <= 1);
+	CHECK(RainGain(1, 100) == 1 && RainGain(9, 900) == 1);
+}
+
+void until_it_is_raised_it_is_in_the_background()
+{
+	// At least 12 dB under the whole, and heard all the same.
+	CHECK(RainGain(1, kRainVolume) < 0.25f);
+	CHECK(RainGain(1, kRainVolume) > 0.1f);
+}
+
+void its_sample_is_a_wav()
+{
+	const std::vector<uint8_t> wav = RainSample();
+	CHECK(wav.size() > 44 + 48000 * 4 * 2);
+	if (wav.size() <= 44) return;
+	const auto u32 = [&](size_t i) { return static_cast<uint32_t>(wav[i] | wav[i + 1] << 8 | wav[i + 2] << 16) | static_cast<uint32_t>(wav[i + 3]) << 24; };
+	CHECK(std::equal(wav.begin(), wav.begin() + 4, "RIFF") && std::equal(wav.begin() + 8, wav.begin() + 16, "WAVEfmt "));
+	CHECK(u32(4) == wav.size() - 8 && u32(40) == wav.size() - 44);
+	int most = 0;
+	for (size_t i = 44; i + 1 < wav.size(); i += 2) most = std::max(most, std::abs(static_cast<int16_t>(wav[i] | wav[i + 1] << 8)));
+	CHECK(most > 6000);
 }
 }
 
@@ -128,5 +148,7 @@ int main()
 	its_end_leads_to_its_beginning();
 	each_ear_hears_its_own_drops();
 	it_goes_with_the_rain_and_the_volume();
+	until_it_is_raised_it_is_in_the_background();
+	its_sample_is_a_wav();
 	return test::Summary("rainsound");
 }

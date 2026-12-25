@@ -57,7 +57,6 @@
 #include "ui/spectatorpov.h"
 #include "ui/uikit.h"
 #include "hooks/media.h"
-#include "hooks/audio.h"
 #include "hooks/dmshim.h"
 #include "app/overlay.h"
 #include "game/cheats.h"
@@ -817,7 +816,7 @@ float RainHeard(const WorldFrame *world)
 		tick = world->clock;
 		movedAt = now;
 	}
-	return now - movedAt < kStillMs ? RainGain(world->sky.rain, SoundNatureNow()) : 0;
+	return now - movedAt < kStillMs ? RainGain(world->sky.rain, GetConfig().rainVolume) : 0;
 }
 
 DWORD WINAPI RenderThread(LPVOID)

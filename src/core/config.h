@@ -7,6 +7,7 @@
 #include <string>
 
 #include "core/log.h"
+#include "core/rainsound.h"
 
 // The ally colours' presets, you, allies and enemies: blue, yellow and red; and for colour blindness, which keeps to the blue-yellow
 // axis and lightness that red-green colour blindness still tells apart (a purple would look blue to most of them), blue, light blue
@@ -111,6 +112,8 @@ struct Config {
 	int masterVolume = 100;
 	int natureVolume = -1;
 	int conversationVolume = 50;
+	// [Sound] RainVolume: how loud the rain is (core/rainsound.h), 0 to 100.
+	int rainVolume = kRainVolume;
 	std::string outputDevice;
 
 	// [League]: the server's address (empty: the public one) and the account linked to this computer. The token is kept encrypted
