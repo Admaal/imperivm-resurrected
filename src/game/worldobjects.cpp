@@ -676,7 +676,7 @@ bool AskClass(const char *cls, ClassKind &k)
 			sprintf_s(numbered, "%cGate%d", people, GateSideNumber(side));
 			if (isA(name) || isA(numbered)) k.gateSide = side;
 		}
-		if (isA("BaseHouse") || isA("BaseTavern")) k.house = HouseOf(isA);
+		if (isA("BaseBuilding")) k.house = HouseOf(isA);
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
 		ok = false;
@@ -2500,7 +2500,7 @@ template <class Push> void LightWindows(const NightHouse &house, int px, int py,
 	uint32_t dice = static_cast<uint32_t>(px) * 2654435761u ^ static_cast<uint32_t>(py) * 40503u;
 	for (const HouseWindow &w : house.windows) {
 		dice = dice * 1664525u + 1013904223u;
-		const float light = WindowLight(clock, dayNight, house.late, dice, dayLength);
+		const float light = WindowLight(clock, dayNight, house.hours, dice, dayLength);
 		if (light <= 0) continue;
 		WorldSprite s;
 		s.kind = kSpriteWindow;
