@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "game/minimap.h"
+#include "game/nightfires.h"
 #include "game/worldfog.h"
 
 // The living world of the continuous zoom (game/worldzoom.h): every object of the map the local player may see (every object of the
@@ -114,6 +115,8 @@ struct WorldScene {
 	// grey for nobody's, or white while one of the settlement's is selected: a line of it goes round them, with nothing inside.
 	std::vector<WorldSprite> outlines;
 	std::vector<WorldViewer> viewers;
+	// The fires of the night: only of what is drawn, on land the player has explored, so a light never tells what is not seen.
+	std::vector<WorldLight> lights;
 	std::vector<WorldIcon> icons;
 	// Only when asked for: what the minimap shows of the whole map: the settlements first, nobody's and then the rest with the cities after, and the
 	// heroes last. What the local player may not see, or has not explored, is not there.

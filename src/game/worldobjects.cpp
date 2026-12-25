@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <new>
 #include <string>
 #include <unordered_map>
@@ -535,6 +536,9 @@ bool WalkCells(const Context &c, std::vector<char *> &out, size_t most)
 
 // What the game asks of an object's class by name (CVXScriptClass::IsKindOfName), once a class.
 struct ClassKind {
+	// What it gives light with by night, and the side a gate looks to.
+	Fire fire = Fire::kNone;
+	int gateSide = -1;
 	bool animal = false, military = false, waterSteps = false;
 	// Whose it is shows from afar: what fights, the priests (BaseMage, which the game has among the peaceful) and the beasts a player
 	// summons. Not the sentries on the walls: they are the settlement's, which has its own line.
@@ -628,6 +632,9 @@ ObjectKind KindOf(char *obj)
 	return k;
 }
 
+// The first letter of the classes of each people.
+const char kPeoples[] = {'R', 'M', 'C', 'I', 'B', 'G', 'E', 'T'};
+
 bool AskClass(const char *cls, ClassKind &k)
 {
 	bool ok = true;
@@ -642,6 +649,19 @@ bool AskClass(const char *cls, ClassKind &k)
 		k.place = isA("BaseTownhall") ? kDotCity : isA("BaseVillage") ? kDotVillage : isA("Outpost") ? kDotFort : kDotPlace;
 		k.army = (k.military && !isA("Sentry")) || isA("BaseMage") || k.beast;
 		k.waterSteps = is(const_cast<char *>(cls), nullptr, "Watersteps") != 0;
+		const auto anyOf = [&](std::initializer_list<const char *> names) { return std::any_of(names.begin(), names.end(), isA); };
+		k.fire = k.place == kDotCity ? Fire::kTown : k.place == kDotVillage ? Fire::kVillage : k.place == kDotFort || isA("TTent") ? Fire::kFort :
+			isA("Gate") ? Fire::kGate : isA("Tower") ? Fire::kTower : isA("Hero") ? Fire::kHero : isA("CampFire") ? Fire::kCamp :
+			anyOf({"Fire", "Flame", "BBlacksmithFire", "EBlacksmithFire", "TBlacksmithFire", "TempleOfThorFire1", "TempleOfThorFire2", "ETempleofOsirisFire"}) ? Fire::kForge : Fire::kNone;
+		// Each people has a class for each side, all of them children of "Gate".
+		for (int i = 0; k.fire == Fire::kGate && i < kGateSides * static_cast<int>(std::size(kPeoples)); i++) {
+			const char people = kPeoples[i / kGateSides];
+			const int side = i % kGateSides;
+			char name[16], numbered[16];
+			sprintf_s(name, "%cGate%s", people, GateSideName(side));
+			sprintf_s(numbered, "%cGate%d", people, GateSideNumber(side));
+			if (isA(name) || isA(numbered)) k.gateSide = side;
+		}
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
 		ok = false;
@@ -2704,6 +2724,22 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 			g_order.resize(g_order.size() - (g_items.size() - first));
 			g_items.resize(first);
 			continue;
+		}
+		if (const Fire fire = ClassOf(o.cls).fire; fire != Fire::kNone && Explored(c, o.wx, o.wy) > 0) {
+			FireSpot spot;
+			spot.fire = fire;
+			spot.side = ClassOf(o.cls).gateSide;
+			spot.x = spot.left = spot.right = static_cast<float>(f.px);
+			spot.y = spot.bottom = static_cast<float>(f.py);
+			spot.dice = static_cast<uint32_t>(o.wx) * 2654435761u ^ static_cast<uint32_t>(o.wy) * 40503u;
+			for (const Layer &layer : stored.layers) {
+				WorldSprite s;
+				if (PlaceLayer(layer, f.px + layer.x, f.py + layer.y, false, s) <= 0 || s.kind != kSpriteIndexed || s.w <= 0) continue;
+				spot.left = std::min(spot.left, s.x);
+				spot.right = std::max(spot.right, s.x + s.w);
+				spot.bottom = std::max(spot.bottom, s.y + s.h);
+			}
+			AddNightFires(spot, scene->lights);
 		}
 		drawn++;
 	}
