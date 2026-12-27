@@ -386,6 +386,13 @@ void KeyAndTags()
 	CHECK(!LeagueParseRoomTag("ranked:0", kind, id));
 	CHECK(!LeagueParseRoomTag("clan:5", kind, id));
 	CHECK(!LeagueParseRoomTag("", kind, id));
+	for (const char *tag : {"ranked:123", "tournament:7"}) {
+		CHECK(LeagueRoomListed(tag, true, true));
+		CHECK(!LeagueRoomListed(tag, true, false));
+		CHECK(!LeagueRoomListed(tag, false, true));
+	}
+	CHECK(LeagueRoomListed("", false, false));
+	CHECK(LeagueRoomListed("", true, false));
 	CHECK_EQ(std::string(LeagueMatchKindId(LeagueMatchKind::Tournament)), std::string("tournament"));
 }
 
@@ -641,6 +648,13 @@ void ReportJson()
 							   "\"contentKey\":\"c7d1e0aa\",\"startedAt\":1763112345678,\"durationMs\":1874000,\"endedBy\":\"victory\",\"dropAtMs\":null,\"players\":"
 							   "[{\"steamId\":\"76561198000000001\",\"name\":\"Marcus \\\"Rex\\\"\",\"team\":1,\"civ\":\"Carthage\",\"result\":\"win\",\"leftAtMs\":null}],"
 							   "\"hashes\":[123456, 4294967295]}"));
+	// Who played it besides the ones listed, once it is known.
+	CHECK(LeagueReportJson(r).Get("ai") == nullptr);
+	r.ai = 0;
+	CHECK(LeagueReportJson(r).Get("ai") != nullptr);
+	CHECK_EQ(LeagueReportJson(r).GetInt("ai", 9), 0);
+	r.ai = 2;
+	CHECK_EQ(LeagueReportJson(r).GetInt("ai"), 2);
 	// A normal game never carries a match id; a ranked one does.
 	r.matchId = 9;
 	CHECK(LeagueReportJson(r).Get("matchId") == nullptr);

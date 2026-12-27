@@ -31,6 +31,9 @@ constexpr int kShotSounds = 6;
 void ShotSoundMake(int key, const std::vector<float> &data);
 void ShotSoundPlay(int key, float volume, float pitch);
 void ShotSoundsFade();
+// A sound of one channel that goes on for as long as the game runs: `read` fills each stretch on the audio thread, where it may not wait
+// for anything. Only one. False while there is no output to play it on.
+bool SoundStreamStart(unsigned rate, void (*read)(void *ctx, float *out, unsigned frames), void *ctx);
 bool DmShimPausePath(void *path, bool pause);
 // Whether the game's sound goes through miniaudio (the modern audio).
 bool DmShimReady();

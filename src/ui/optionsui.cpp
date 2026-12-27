@@ -28,11 +28,13 @@
 #include "game/sky.h"
 #include "hooks/audio.h"
 #include "hooks/dmshim.h"
+#include "hooks/microphone.h"
 #include "hooks/soundlevels.h"
 #include "i18n/tr.h"
 #include "mods/mods.h"
 #include "mods/pak.h"
 #include "mods/updater.h"
+#include "net/voice.h"
 #include "ui/modui.h"
 #include "ui/optionsui_view.h"
 #include "ui/fullscreen.h"
@@ -58,7 +60,7 @@ struct State {
 	std::vector<Hit> hits;
 	std::vector<PaneArea> panes;
 	float scale = 1.0f;
-	bool mouseDown = false, escArmed = false, enterArmed = false;
+	bool testing = false, mouseDown = false, escArmed = false, enterArmed = false;
 	DWORD lastRead = 0, closedAt = 0;
 };
 
@@ -183,17 +185,31 @@ void CommitDisplayExtras(Config &c, const Values &v)
 	if (fps >= 0) c.fpsLimit = kFpsLimits[fps];
 }
 
-const int kSoundScrolls[] = {kMasterVolume, kNatureVolume, kWeatherVolume, kConversationVolume, kAlertVolume};
+const int kSoundScrolls[] = {kMasterVolume, kNatureVolume, kWeatherVolume, kConversationVolume, kAlertVolume, kVoiceVolume, kVoiceSensitivity};
 const char *const kDefaultDevice = "Default device";
 
-void SetDevices(Values &v, const std::string &wanted)
+void SetDevice(Values &v, int id, const std::vector<std::string> &names, const std::string &wanted)
 {
-	const std::vector<std::string> names = DmShimOutputDevices();
-	std::vector<std::string> &items = v.items[kOutputDevice];
+	std::vector<std::string> &items = v.items[id];
 	items.assign(1, kDefaultDevice);
 	items.insert(items.end(), names.begin(), names.end());
-	v.combos[kOutputDevice] = SoundPickDevice(names, wanted) + 1;
+	v.combos[id] = SoundPickDevice(names, wanted) + 1;
+}
+
+void SetDevices(Values &v, const Config &c)
+{
+	SetDevice(v, kOutputDevice, DmShimOutputDevices(), c.outputDevice);
 	v.disabled[kOutputDevice] = !DmShimReady();
+	SetDevice(v, kVoiceMicrophone, MicrophoneList(), c.microphone);
+}
+
+// The one chosen in the list; empty for the default one.
+std::string DeviceOf(const Values &v, int id)
+{
+	const auto at = v.combos.find(id);
+	const auto items = v.items.find(id);
+	if (at == v.combos.end() || items == v.items.end() || at->second <= 0 || at->second >= static_cast<int>(items->second.size())) return std::string();
+	return items->second[at->second];
 }
 
 void SetSystemExtras(Values &v, const Config &c)
@@ -253,9 +269,13 @@ void SetExtras(Values &v, const Config &c)
 	const auto effects = v.scrolls.find(kEffectsVolume);
 	v.scrolls[kNatureVolume] = SoundNatureVolume(c.natureVolume, effects != v.scrolls.end() ? effects->second : 100);
 	v.scrolls[kAlertVolume] = c.alertVolume;
+	v.scrolls[kVoiceVolume] = c.voiceVolume;
+	v.scrolls[kVoiceSensitivity] = c.voiceSensitivity;
+	v.combos[kVoiceMode] = c.voiceMode;
+	v.combos[kVoiceEnemies] = c.voiceEnemies ? 1 : 0;
 	v.scrolls[kConversationVolume] = c.conversationVolume;
 	v.scrolls[kWeatherVolume] = c.weatherVolume;
-	SetDevices(v, c.outputDevice);
+	SetDevices(v, c);
 }
 
 Values ReadNative()
@@ -305,13 +325,15 @@ void CopyExtras(Values &to, const Values &from)
 	for (int id : {kPauseInBackground, kHealthBarHeroes, kChatBadges, kMatchFoundSound, kAlertFront, kAllyColors, kRespawnTimers, kOwnerOutlines, kMinimap, kMinimapRoutes, kLiveMap, kWeatherEffects, kBurningBuildings}) CopyId(to.checks, from.checks, id);
 	CopyId(to.combos, from.combos, kHealthBars);
 	CopyId(to.combos, from.combos, kAllyPalette);
-	for (int id : {kUnitRoutes, kDayNight, kDayLength, kWeather, kWeatherOften, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
+	for (int id : {kUnitRoutes, kVoiceMode, kVoiceEnemies, kDayNight, kDayLength, kWeather, kWeatherOften, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
 	CopyDisplayExtras(to, from);
 	CopyId(to.scrolls, from.scrolls, kZoomSpeed);
 	for (int id : kSoundScrolls) CopyId(to.scrolls, from.scrolls, id);
 	CopyId(to.combos, from.combos, kOutputDevice);
 	CopyId(to.items, from.items, kOutputDevice);
 	CopyId(to.disabled, from.disabled, kOutputDevice);
+	CopyId(to.combos, from.combos, kVoiceMicrophone);
+	CopyId(to.items, from.items, kVoiceMicrophone);
 	CopyId(to.items, from.items, kPanelCorner);
 	CopyId(to.items, from.items, kPerfWindow);
 	// The panel changes as it is edited, so the setting is the truth; its own menu and keys change it too.
@@ -334,6 +356,8 @@ void ApplySoundLive(const Values &v)
 	c.natureVolume = ScrollOr(v, kNatureVolume, c.natureVolume);
 	c.alertVolume = std::max(1, std::min(100, ScrollOr(v, kAlertVolume, c.alertVolume)));
 	c.weatherVolume = std::clamp(ScrollOr(v, kWeatherVolume, c.weatherVolume), 0, 100);
+	c.voiceVolume = std::max(0, std::min(100, ScrollOr(v, kVoiceVolume, c.voiceVolume)));
+	c.voiceSensitivity = std::clamp(ScrollOr(v, kVoiceSensitivity, c.voiceSensitivity), 0, 100);
 	c.conversationVolume = SoundTypeVolume(ScrollOr(v, kConversationVolume, c.conversationVolume), c.conversationVolume);
 	DmShimSetMasterVolume(c.masterVolume);
 	SoundLevelsApply();
@@ -483,6 +507,7 @@ void Refresh(bool setBaseline = false)
 	Values fresh = ReadNative();
 	SetUpdateStatus(fresh);
 	fresh.modern = ControlsModern();
+	fresh.disabled[kVoiceTest] = !VoiceSupported();
 	std::lock_guard<std::mutex> lock(g_lock);
 	if (g_s.dlg != dlg) {
 		g_s = State();
@@ -508,12 +533,18 @@ void CommitDevice(const Values &v)
 		std::lock_guard<std::mutex> lock(g_lock);
 		baseline = g_s.baseline;
 	}
-	const auto now = v.combos.find(kOutputDevice);
-	const auto before = baseline.combos.find(kOutputDevice);
-	const auto items = v.items.find(kOutputDevice);
-	if (now == v.combos.end() || items == v.items.end() || (before != baseline.combos.end() && before->second == now->second)) return;
-	const int index = now->second;
-	const std::string name = index > 0 && index < static_cast<int>(items->second.size()) ? items->second[index] : std::string();
+	const auto changed = [&](int id) {
+		const auto now = v.combos.find(id);
+		const auto before = baseline.combos.find(id);
+		return now != v.combos.end() && v.items.count(id) && (before == baseline.combos.end() || before->second != now->second);
+	};
+	if (changed(kVoiceMicrophone)) {
+		const std::string name = DeviceOf(v, kVoiceMicrophone);
+		MutableConfig().microphone = name;
+		LogI("options", "microphone: %s", name.empty() ? "default device" : name.c_str());
+	}
+	if (!changed(kOutputDevice)) return;
+	const std::string name = DeviceOf(v, kOutputDevice);
 	MutableConfig().outputDevice = name;
 	LogI("options", "sound output: %s", name.empty() ? "default device" : name.c_str());
 	DmShimSetOutputDevice(name);
@@ -550,6 +581,10 @@ void CommitExtras(const Values &v)
 	if (weather != v.combos.end()) c.weather = std::clamp(weather->second, 0, kWeatherCount - 1);
 	if (often != v.combos.end()) c.weatherOften = std::clamp(often->second, 0, kOftenCount - 1);
 	if (dayLength != v.combos.end()) c.dayLength = std::clamp(dayLength->second, 0, kDayLengthCount - 1);
+	const auto voice = v.combos.find(kVoiceMode);
+	if (voice != v.combos.end()) c.voiceMode = std::clamp(voice->second, 0, 2);
+	const auto enemies = v.combos.find(kVoiceEnemies);
+	if (enemies != v.combos.end()) c.voiceEnemies = enemies->second == 1;
 	c.zoomSpeed = std::clamp(ScrollOr(v, kZoomSpeed, c.zoomSpeed), 50, 200);
 	c.pauseInBackground = CheckOr(v, kPauseInBackground, c.pauseInBackground);
 	c.chatBadges = CheckOr(v, kChatBadges, c.chatBadges);
@@ -703,6 +738,10 @@ void Execute(const Command &cmd)
 			UpdaterCheckNow();
 			Refresh();
 		}
+		else if (cmd.arg == kVoiceTest) {
+			std::lock_guard<std::mutex> lock(g_lock);
+			g_s.testing = !g_s.testing;
+		}
 		break;
 	case kActControls: OptionsClick(kNativeControls); break;
 	case kActReset: {
@@ -789,6 +828,7 @@ bool Handle(UINT msg, WPARAM wp, LPARAM lp, Command &cmd)
 		switch (action) {
 		case kActPage:
 			v.page = arg;
+			g_s.testing = false;
 			v.dropId = 0;
 			v.scroll.Reset();
 			break;
@@ -907,6 +947,7 @@ void OptionsUiShowPage(int page)
 	std::lock_guard<std::mutex> lock(g_lock);
 	if (!g_s.dlg || g_s.closedAt) return;
 	g_s.view.page = page;
+	g_s.testing = false;
 	g_s.view.dropId = 0;
 	g_s.view.scroll.Reset();
 }
@@ -965,6 +1006,11 @@ void OptionsUiDraw(uint32_t *buf, int w, int h)
 		}
 		// Chosen in the controls, over this screen: read here, its options are the new ones from the first picture.
 		g_s.view.values.modern = ControlsModern();
+		// From here and not from the game thread, which does nothing in the menus while the mouse is still.
+		const int mode = ComboIndex(g_s.view.values, kVoiceMode, 3);
+		if (g_s.testing && (mode == 0 || g_s.closedAt)) g_s.testing = false;
+		if (g_s.testing) VoiceTest(mode == 2, DeviceOf(g_s.view.values, kVoiceMicrophone));
+		g_s.view.values.voiceTest = g_s.testing;
 		view = g_s.view;
 		view.dirty = view.dirty || ControlsUiChanged();
 		previous = g_s.hits;

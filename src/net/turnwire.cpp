@@ -12,8 +12,8 @@
 namespace turns {
 namespace {
 constexpr char kMagic[] = "IRTC";
-constexpr unsigned kVersion = 18;
-static_assert(kSeats == 8 && kMaxCommands <= UINT16_MAX && kMaxPacket <= UINT16_MAX);
+constexpr unsigned kVersion = 20;
+static_assert(kSeats == 8 && kSeats * kMaxBatches <= UINT8_MAX && kMaxCommands <= UINT16_MAX && kMaxPacket <= UINT16_MAX);
 
 bool Active(unsigned mask, unsigned seat)
 {
@@ -63,12 +63,10 @@ bool ValidBody(const Packet &p)
 		if (p.remaining == p.mask || (p.remaining & p.mask) != p.remaining || !Active(p.remaining, p.seat)) return false;
 		[[fallthrough]];
 	case Kind::Frame: {
-		if (!p.frame.tick || p.frame.tick >= INT_MAX || p.frame.inputs.size() > kSeats || p.frame.dropped >= (1u << kSeats) ||
+		if (!p.frame.tick || p.frame.tick >= INT_MAX || !InOrder(p.frame.inputs) || p.frame.dropped >= (1u << kSeats) ||
 			Active(p.frame.dropped, p.seat)) return false;
-		unsigned floor = 0;
 		for (const Input &b : p.frame.inputs) {
-			if (b.seat < floor || !ValidBatch(b, p.mask) || Active(p.frame.dropped, b.seat)) return false;
-			floor = b.seat + 1;
+			if (!ValidBatch(b, p.mask) || Active(p.frame.dropped, b.seat)) return false;
 		}
 		return true;
 	}
@@ -76,6 +74,11 @@ bool ValidBody(const Packet &p)
 		return p.state.tick >= 0 && p.state.tick < INT_MAX;
 	case Kind::Abort:
 		return true;
+	case Kind::Split:
+		return p.next && p.next < INT_MAX;
+	case Kind::Verdict:
+		return p.next && p.next < INT_MAX && p.round && p.round < 256 && p.decider < kSeats && p.remaining < (1u << kSeats) &&
+			(p.coordinator == kSeats || Active(p.remaining, p.coordinator));
 	default:
 		return false;
 	}
@@ -196,6 +199,17 @@ std::string Encode(const Packet &p)
 	case Kind::Abort:
 		Put(out, p.diverged, 1);
 		break;
+	case Kind::Split:
+		Put(out, p.next, 4);
+		Put(out, p.failed, 1);
+		break;
+	case Kind::Verdict:
+		Put(out, p.next, 4);
+		Put(out, p.remaining, 1);
+		Put(out, p.coordinator, 1);
+		Put(out, p.decider, 1);
+		Put(out, p.round, 1);
+		break;
 	}
 	return out;
 }
@@ -253,7 +267,7 @@ bool Decode(const std::string &wire, Packet &packet)
 		p.frame.tick = in.Number(4);
 		p.frame.dropped = in.Number(1);
 		const unsigned count = in.Number(1);
-		if (count > kSeats) return false;
+		if (count > kSeats * kMaxBatches) return false;
 		p.frame.inputs.resize(count);
 		for (Input &b : p.frame.inputs) {
 			if (!in.Batch(b)) return false;
@@ -277,6 +291,20 @@ bool Decode(const std::string &wire, Packet &packet)
 		p.diverged = diverged != 0;
 		break;
 	}
+	case Kind::Split: {
+		p.next = in.Number(4);
+		const unsigned failed = in.Number(1);
+		if (failed > 1) return false;
+		p.failed = failed != 0;
+		break;
+	}
+	case Kind::Verdict:
+		p.next = in.Number(4);
+		p.remaining = in.Number(1);
+		p.coordinator = in.Number(1);
+		p.decider = in.Number(1);
+		p.round = in.Number(1);
+		break;
 	default:
 		return false;
 	}

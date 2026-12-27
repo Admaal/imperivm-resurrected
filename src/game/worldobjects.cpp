@@ -546,10 +546,11 @@ struct ClassKind {
 	// Its house of NightHouses(), or -1.
 	int house = -1;
 	bool animal = false, military = false, waterSteps = false;
-	// Whose it is shows from afar: what fights, the priests (BaseMage, which the game has among the peaceful) and the beasts a player
-	// summons. Not the sentries on the walls: they are the settlement's, which has its own line.
+	// Whose it is shows from afar: what fights, the priests (BaseMage, which the game has among the peaceful), the mules with what they
+	// carry and the beasts a player summons. Not the sentries on the walls: they are the settlement's, which has its own line.
 	bool army = false;
-	// Of those, the beasts: nobody's are the wild ones, which only have a line when they are `onMap` (kClassOnMap: not the hens nor the fish).
+	// Of those, the beasts: nobody's are the wild ones, which only have a line when they are `onMap` (kClassOnMap: not the hens nor the fish)
+	// and no crows nor eagles, which fly over the whole map and are not hunted.
 	bool beast = false, onMap = false;
 	// What the settlement it is the centre of shows as on the minimap.
 	uint8_t place = kDotPlace;
@@ -659,9 +660,9 @@ bool AskClass(const char *cls, ClassKind &k)
 		k.military = is(const_cast<char *>(cls), nullptr, "Military") != 0;
 		const auto isA = [&](const char *name) { return is(const_cast<char *>(cls), nullptr, name) != 0; };
 		k.beast = isA("BaseAnimal");
-		k.onMap = Field<int>(cls, kClassOnMap) != 0;
+		k.onMap = Field<int>(cls, kClassOnMap) != 0 && !isA("Crow") && !isA("Eagle");
 		k.place = isA("BaseTownhall") ? kDotCity : isA("BaseVillage") ? kDotVillage : isA("Outpost") ? kDotFort : kDotPlace;
-		k.army = (k.military && !isA("Sentry")) || isA("BaseMage") || k.beast;
+		k.army = (k.military && !isA("Sentry")) || isA("BaseMage") || isA("Wagon") || k.beast;
 		k.waterSteps = is(const_cast<char *>(cls), nullptr, "Watersteps") != 0;
 		const auto anyOf = [&](std::initializer_list<const char *> names) { return std::any_of(names.begin(), names.end(), isA); };
 		k.fire = k.place == kDotCity ? Fire::kTown : k.place == kDotVillage ? Fire::kVillage : k.place == kDotFort || isA("TTent") ? Fire::kFort :
