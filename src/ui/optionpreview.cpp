@@ -22,7 +22,10 @@
 #include "game/chatlog.h"
 #include "game/controls.h"
 #include "game/minimap.h"
+#include "game/nightfires.h"
+#include "game/nightwindows.h"
 #include "game/routedots.h"
+#include "game/skyshow.h"
 #include "game/viewprefs.h"
 #include "game/worldzoom.h"
 #include "hooks/displaymode.h"
@@ -34,6 +37,7 @@
 #include "ui/keycaps.h"
 #include "ui/leagueui.h"
 #include "ui/loading.h"
+#include "ui/skypaint.h"
 #include "ui/voiceui.h"
 
 using namespace ui;
@@ -44,12 +48,16 @@ namespace {
 enum ArtId {
 	kMyHero, kMySoldier, kAllyHero, kAllySoldier, kEnemyHero, kEnemySoldier,
 	kFort, kVillage, kTheirFort, kWheat, kCorn, kStubble, kOak, kElm, kMaple, kBush, kShrub, kRock, kSpring, kMyWalker, kTree3, kTree4, kTree5, kBush1, kBush4,
-	kMushrooms, kTomb, kMossWall, kOldTree, kPond, kDeer, kDeerLeft, kStones, kPebbles, kStoneWall, kStumps, kLogs, kMyRider, kHay, kMessage, kArtCount
+	kMushrooms, kTomb, kMossWall, kOldTree, kPond, kDeer, kDeerLeft, kStones, kPebbles, kStoneWall, kStumps, kLogs, kMyRider, kHay, kMessage,
+	// Those of the night and the weather alone (PaintSkyOption), by the summer and under the snow.
+	kInn, kCottage, kBarn, kHearth, kSnowInn, kSnowCottage, kSnowBarn, kSnowVillage, kBareTree, kBareOak, kSnowBush, kGameFire, kArtCount
 };
+
+const int kFirstSkyArt = kInn;
 
 struct ArtFile {
 	// Its pieces from the back to the front and its shadow, which share an origin.
-	const char *pak, *pieces[2], *shadow;
+	const char *pak, *pieces[3], *shadow;
 	// The column of the sheet: which way it looks.
 	int direction = 0;
 	// Where the sheet's origin is from the point it stands on, as its entity says; 0 for the middle of its foot.
@@ -98,6 +106,19 @@ const ArtFile kArtFiles[kArtCount] = {
 	{"MapObjects", {"Haystack Big\\layer1"}, "Haystack Big\\shadow", 0, -64, -79},
 	// The mark of a point on the map.
 	{"UI", {"Icons\\Notifications\\message"}},
+	{"Buildings", {"Inn\\Inn_b_as", "Inn\\Inn_a_as", "Inn\\Inn_c_as"}, "Inn\\Inn_shadow", 0, -277, -317},
+	{"Buildings", {"RHouse05\\RHouse05_as"}, "RHouse05\\RHouse05_shadow", 0, -206, -284},
+	{"Buildings", {"RHouse03\\RHouse03_p_as", "RHouse03\\RHouse03_b_as", "RHouse03\\RHouse03_a_as"}, "RHouse03\\RHouse03_shadow", 0, -230, -263},
+	{"MapObjects", {"CampFire\\layer1"}, "CampFire\\shadow", 0, -47, -44},
+	{"Buildings", {"Inn\\Inn_b_w", "Inn\\Inn_a_w", "Inn\\Inn_c_w"}, "Inn\\Inn_shadow", 0, -277, -317},
+	{"Buildings", {"RHouse05\\RHouse05_w"}, "RHouse05\\RHouse05_shadow", 0, -206, -284},
+	{"Buildings", {"RHouse03\\RHouse03_p_w", "RHouse03\\RHouse03_b_w", "RHouse03\\RHouse03_a_w"}, "RHouse03\\RHouse03_shadow", 0, -230, -263},
+	{"Buildings", {"RVillage\\w", "RVillage\\door_w"}, "RVillage\\shadow", 0, -260, -295},
+	{"MapObjects", {"Tr1\\W\\Tr1_w"}, "Tr1\\W\\Tr1_shadow_w"},
+	{"MapObjects", {"Tr2\\W\\Tr2_w"}, "Tr2\\W\\Tr2_shadow_w"},
+	{"MapObjects", {"Bush02\\Bush02_w"}, "Bush02\\Bush02_shadow"},
+	// What the game lights where a building is hit.
+	{"Visuals", {"Fire\\Fire2"}},
 };
 
 struct Frame {
@@ -127,15 +148,19 @@ struct Level {
 };
 struct Arts {
 	Art art[kArtCount];
-	Ground grass, earth;
+	Ground grass, earth, snow, snowyEarth;
+	// Those of the night and the weather are there too: without them, only their previews are missing.
+	bool sky = true;
 	// The land's ground, and the whole land with what stands on it, each level half the size of the one before.
 	std::vector<uint32_t> field;
 	std::vector<Level> land;
+	// The ground of the hamlet (Hamlet), by the summer and under the snow.
+	std::vector<uint32_t> hamlet[2];
 };
 
 std::mutex g_lock;
 std::shared_ptr<const Arts> g_arts;
-std::atomic<bool> g_asked{false}, g_failed{false};
+std::atomic<bool> g_asked{false}, g_failed{false}, g_noSky{false};
 // When a moving preview was last drawn, for the screen to be painted at its own pace meanwhile.
 std::atomic<DWORD> g_movedAt{0};
 
@@ -211,13 +236,14 @@ bool ReadArt(const ArtFile &f, const std::vector<PakEntry> &entries, GameFile &p
 }
 
 void MakeLand(Arts &arts);
+void MakeHamlet(Arts &arts);
 
 void LoadArts()
 {
 	const std::string packs = winpath::GameDir() + "\\Packs\\";
 	auto arts = std::make_shared<Arts>();
 	GameFile pixels(winpath::GameDir() + "\\rle.mmp");
-	for (const char *name : {"Terrain", "Units", "Buildings", "MapObjects", "UI"}) {
+	for (const char *name : {"Terrain", "Units", "Buildings", "MapObjects", "UI", "Visuals"}) {
 		std::vector<PakEntry> entries;
 		const std::string path = packs + name + ".pak";
 		GameFile pak(path);
@@ -225,9 +251,23 @@ void LoadArts()
 		if (!failed && strcmp(name, "Terrain") == 0) {
 			if (!ReadGround(FindGameFile(entries, "Spring\\Grass1024.vq"), pak, arts->grass) || !ReadGround(FindGameFile(entries, "Spring\\Ground.vq"), pak, arts->earth))
 				failed = "the land";
+			else if (!ReadGround(FindGameFile(entries, "Winter\\Grass1024.vq"), pak, arts->snow) || !ReadGround(FindGameFile(entries, "Winter\\Ground1024.vq"), pak, arts->snowyEarth)) {
+				LogW("ui", "options: no previews of the night and the weather, the land under snow of Terrain.pak cannot be read");
+				arts->sky = false;
+			}
 		}
 		for (int i = 0; i < kArtCount && !failed; i++) {
-			if (strcmp(kArtFiles[i].pak, name) == 0 && !ReadArt(kArtFiles[i], entries, pak, pixels, arts->art[i])) failed = kArtFiles[i].pieces[0];
+			if (strcmp(kArtFiles[i].pak, name) != 0 || ReadArt(kArtFiles[i], entries, pak, pixels, arts->art[i])) continue;
+			if (i < kFirstSkyArt) failed = kArtFiles[i].pieces[0];
+			else {
+				LogW("ui", "options: no previews of the night and the weather, %s of %s.pak cannot be read", kArtFiles[i].pieces[0], name);
+				arts->sky = false;
+			}
+		}
+		if (failed && strcmp(name, "Visuals") == 0) {
+			LogW("ui", "options: no previews of the night and the weather, %s of %s.pak cannot be read", failed, name);
+			arts->sky = false;
+			failed = nullptr;
 		}
 		if (failed) {
 			LogW("ui", "options: no previews, %s of %s.pak cannot be read", failed, name);
@@ -236,6 +276,8 @@ void LoadArts()
 		}
 	}
 	MakeLand(*arts);
+	if (arts->sky) MakeHamlet(*arts);
+	g_noSky = !arts->sky;
 	LogI("ui", "options: the pictures of the previews are ready");
 	std::lock_guard<std::mutex> lock(g_lock);
 	g_arts = std::move(arts);
@@ -272,6 +314,15 @@ float Smooth(float from, float to, float v)
 	return t * t * (3 - 2 * t);
 }
 
+// A light of the colour `own` over `c`.
+uint32_t AddLight(uint32_t own, uint32_t c)
+{
+	const uint32_t left = 765 - ((own >> 16 & 255) + (own >> 8 & 255) + (own & 255));
+	uint32_t out = 0;
+	for (int shift = 0; shift < 24; shift += 8) out |= std::min(255u, (own >> shift & 255) + (c >> shift & 255) * left / 765) << shift;
+	return out;
+}
+
 // Soft noise from 0 to 1, a cell of it a unit wide.
 float Noise(float x, float y)
 {
@@ -298,15 +349,16 @@ struct Scene {
 	Scene(const Arts &a, int width, int height) : arts(a), w(width), h(height), px(static_cast<size_t>(width) * height) {}
 	uint32_t *At(int x, int y) { return x < 0 || y < 0 || x >= w || y >= h ? nullptr : &px[static_cast<size_t>(y) * w + x]; }
 	// Grass with a trodden road through it: `road` tells how far a point is from its middle, in half widths.
-	template <class F> void Land(F &&road)
+	template <class F> void Land(F &&road, bool snowy = false)
 	{
+		const Ground &grass = snowy ? arts.snow : arts.grass, &earth = snowy ? arts.snowyEarth : arts.earth;
 		for (int y = 0; y < h; y++) {
 			for (int x = 0; x < w; x++) {
 				const float fx = static_cast<float>(x), fy = static_cast<float>(y);
 				const float rough = Noise(fx / 23, fy / 17) * 0.6f + Noise(fx / 7, fy / 6) * 0.4f;
-				uint32_t c = arts.grass.At(x, y);
-				c = Mix(c, 0x1c2a08, 0.35f * Noise(fx / 150 + 9, fy / 110));
-				c = Mix(c, arts.earth.At(x, y), 1 - Smooth(0.55f, 1.15f, road(fx, fy) + (rough - 0.5f) * 0.9f));
+				uint32_t c = grass.At(x, y);
+				c = Mix(c, snowy ? 0x8c98a8 : 0x1c2a08, 0.35f * Noise(fx / 150 + 9, fy / 110));
+				c = Mix(c, earth.At(x, y), 1 - Smooth(0.55f, 1.15f, road(fx, fy) + (rough - 0.5f) * 0.9f));
 				px[static_cast<size_t>(y) * w + x] = c;
 			}
 		}
@@ -349,7 +401,10 @@ struct Scene {
 		if (!a.shadows.empty()) Each(a.shadows[step % a.shadows.size()], ox, oy, [](uint32_t &c, int, size_t) { c = c >> 1 & 0x7f7f7f; });
 		for (const Piece &p : a.pieces) {
 			Each(p.frames[step % p.frames.size()], ox, oy, [&](uint32_t &c, int index, size_t where) {
-				c = SpriteColor(p.sheet, index, player);
+				const uint32_t own = SpriteColor(p.sheet, index, player);
+				// What shines lets through what is behind it as far as it is dark.
+				if (p.sheet.shines) c = AddLight(own, c);
+				else c = own;
 				if (shape) (*shape)[where] = 0xff000000u | shapeColor;
 			});
 		}
@@ -676,7 +731,7 @@ void PerfPanel(Painter &p, const Box &b, const Values &v)
 }
 
 // From kSpeed on, those drawn anew each time as they move (PaintPreview); the others are a picture (PictureOf).
-enum Kind { kNone, kBars, kColors, kOutlines, kTimers, kBadges, kLight, kPanel, kCorner, kWay, kWhole, kScreens, kSpeed, kScroll, kZoomSteps, kTrap, kAway, kCalled, kTalk, kWho, kLoud, kSense, kMicro };
+enum Kind { kNone, kBars, kColors, kOutlines, kTimers, kBadges, kLight, kPanel, kCorner, kWay, kWhole, kScreens, kSpeed, kScroll, kZoomSteps, kTrap, kAway, kCalled, kSky, kTalk, kWho, kLoud, kSense, kMicro };
 
 Kind KindOf(int id)
 {
@@ -696,6 +751,7 @@ Kind KindOf(int id)
 	case kTrapMouse: return kTrap;
 	case kPauseInBackground: return kAway;
 	case kAlertFront: return kCalled;
+	case kDayNight: case kDayLength: case kWeatherEffects: case kWeather: case kWeatherOften: case kBurningBuildings: case kWeatherVolume: return kSky;
 	case kVoiceMode: return kTalk;
 	case kVoiceEnemies: return kWho;
 	case kVoiceVolume: return kLoud;
@@ -1751,6 +1807,238 @@ void PaintPingPreviewOn(Painter &p, int x, int y, int w, int full, bool off, con
 	Cursor(p, x + w * 40 / 100 + static_cast<int>((w * px / sw - w * 40 / 100) * go), y + h * 86 / 100 + static_cast<int>((h * py / sh - h * 86 / 100) * go));
 	ActionLine(p, x, y, w, full, VK_MENU, {}, t > click - 0.15f && t < click + 0.3f);
 }
+
+SkyOption SkyOptionOf(int id)
+{
+	switch (id) {
+	case kDayNight: return SkyOption::kDayNight;
+	case kDayLength: return SkyOption::kDayLength;
+	case kWeatherEffects: return SkyOption::kEffects;
+	case kWeather: return SkyOption::kWeather;
+	case kWeatherOften: return SkyOption::kOften;
+	case kBurningBuildings: return SkyOption::kBurning;
+	default: return SkyOption::kVolume;
+	}
+}
+
+// The hamlet of the previews of the night and the weather, this large in the game's pixels: its houses by what the game calls them, each at its place in percent.
+const int kHamletW = 960, kHamletH = 640;
+const struct Home {
+	ArtId id, snowy;
+	const char *name;
+	int x, y;
+} kHomes[] = {{kInn, kSnowInn, "Inn", 23, 41}, {kVillage, kSnowVillage, "RVillage", 66, 41}, {kBarn, kSnowBarn, "Rhouse03", 13, 92}, {kCottage, kSnowCottage, "Rhouse05", 90, 90}};
+const int kHamletVillage = 1, kHearthX = 45, kHearthY = 82;
+// Where its walls burn, from where the village stands, and how much.
+const SmokeSpot kBurns[] = {{-150, -60, 95, 0x51a7}, {30, -40, 80, 0x92c3}, {150, 40, 70, 0x3be5}};
+
+// What of the hamlet the box shows: all of it, or in a small one its middle, for the rain and the windows to be seen.
+struct HamletView {
+	int x = 0, y = 0, w = kHamletW, h = kHamletH;
+};
+
+// The part `part` of a picture of w x h, made smaller into its place of `out`, which shows `view` of it: each dot the mean of what it covers.
+void ShrinkPart(const std::vector<uint32_t> &px, int w, int h, const HamletView &view, std::vector<uint32_t> &out, int outW, int outH, const RECT &part)
+{
+	const int left = std::clamp((part.left - view.x) * outW / view.w - 1, 0L, static_cast<LONG>(outW)), right = std::clamp((part.right - view.x) * outW / view.w + 2, 0L, static_cast<LONG>(outW));
+	const int top = std::clamp((part.top - view.y) * outH / view.h - 1, 0L, static_cast<LONG>(outH)), bottom = std::clamp((part.bottom - view.y) * outH / view.h + 2, 0L, static_cast<LONG>(outH));
+	for (int y = top; y < bottom; y++) {
+		const int y0 = std::min(h - 1, view.y + y * view.h / outH), y1 = std::min(h, std::max(y0 + 1, view.y + (y + 1) * view.h / outH));
+		for (int x = left; x < right; x++) {
+			const int x0 = std::min(w - 1, view.x + x * view.w / outW), x1 = std::min(w, std::max(x0 + 1, view.x + (x + 1) * view.w / outW));
+			uint32_t r = 0, g = 0, b = 0;
+			for (int sy = y0; sy < y1; sy++) {
+				const uint32_t *row = px.data() + static_cast<size_t>(sy) * w;
+				for (int sx = x0; sx < x1; sx++) {
+					r += row[sx] >> 16 & 255;
+					g += row[sx] >> 8 & 255;
+					b += row[sx] & 255;
+				}
+			}
+			const uint32_t n = static_cast<uint32_t>((y1 - y0) * (x1 - x0));
+			out[static_cast<size_t>(y) * outW + x] = (r / n) << 16 | (g / n) << 8 | b / n;
+		}
+	}
+}
+
+HamletView HamletViewFor(int outW, int outH, bool burns)
+{
+	HamletView v;
+	v.w = std::clamp(outW * 2, 680, kHamletW);
+	v.h = std::clamp(v.w * outH / outW, 1, kHamletH);
+	v.x = (kHamletW - v.w) * 80 / 100;
+	// Higher if it burns, for its flames to be whole.
+	v.y = (kHamletH - v.h) * (burns ? 40 : 75) / 100;
+	return v;
+}
+
+void MakeHamlet(Arts &arts)
+{
+	const float hx = kHamletW * kHearthX / 100.0f, hy = kHamletH * kHearthY / 100.0f;
+	for (const bool snowy : {false, true}) {
+		Scene s(arts, kHamletW, kHamletH);
+		s.Land([&](float px, float py) { return std::min(std::hypot(px - hx, (py - hy) * 1.6f) / 150, std::abs(py - hy - 12 * std::sin(px / 90)) / 42); }, snowy);
+		arts.hamlet[snowy] = std::move(s.px);
+	}
+}
+
+// The hamlet by day in outW x outH. What stands still is kept, and only what moves in it is drawn again at each of its steps. `burns`: 1, the game's own
+// fires; 2, the mod's, which go over it later.
+const std::vector<uint32_t> &Hamlet(const Arts &arts, const HamletView &view, int outW, int outH, bool snowy, int burns)
+{
+	struct Still {
+		std::vector<int> made;
+		std::vector<uint32_t> px, out;
+	};
+	static Still stills[2];
+	// The scene that moves: over which of them it is and the step it was drawn at.
+	static Scene s(arts, kHamletW, kHamletH);
+	static int shownSnowy = -1, madeAt = 0;
+	Still &still = stills[snowy];
+	const std::vector<int> now = {outW, outH, burns};
+	const int frame = static_cast<int>(GetTickCount() / 110);
+	const auto x = [&](int percent) { return kHamletW * percent / 100; };
+	const auto y = [&](int percent) { return kHamletH * percent / 100; };
+	const int hx = x(kHearthX), hy = y(kHearthY);
+	if (still.made != now) {
+		Scene all(arts, kHamletW, kHamletH);
+		all.px = arts.hamlet[snowy];
+		static const struct {
+			ArtId id, snowy;
+			int x, y;
+		} kTrees[] = {{kElm, kBareTree, 4, 13}, {kOak, kBareOak, 43, 12}, {kMaple, kBareTree, 92, 14}, {kElm, kBareOak, 100, 40}, {kShrub, kSnowBush, 44, 40}};
+		for (const auto &t : kTrees) all.Stand(snowy ? t.snowy : t.id, x(t.x), y(t.y), 0, t.x / 9);
+		for (int i = 0; i < static_cast<int>(std::size(kHomes)); i++) {
+			const Home &home = kHomes[i];
+			// Hit, it has its first holes.
+			all.Stand(snowy ? home.snowy : home.id, x(home.x), y(home.y), 0xc03028, burns && i == kHamletVillage ? 1 : 0);
+		}
+		all.Stand(kHearth, hx, hy);
+		still.px = std::move(all.px);
+		still.out.assign(static_cast<size_t>(outW) * outH, 0);
+		ShrinkPart(still.px, kHamletW, kHamletH, view, still.out, outW, outH, {0, 0, kHamletW, kHamletH});
+		still.made = now;
+		shownSnowy = -1;
+	}
+	if (shownSnowy != static_cast<int>(snowy)) {
+		s.px = still.px;
+		shownSnowy = snowy;
+		madeAt = frame - 1;
+	}
+	if (madeAt == frame) return still.out;
+	madeAt = frame;
+	// Everything that moves in `part` is within it, whatever its step.
+	const auto redraw = [&](RECT part, auto &&draw) {
+		part = {std::clamp<LONG>(part.left, 0, kHamletW), std::clamp<LONG>(part.top, 0, kHamletH), std::clamp<LONG>(part.right, 0, kHamletW), std::clamp<LONG>(part.bottom, 0, kHamletH)};
+		for (LONG row = part.top; row < part.bottom; row++) {
+			const size_t from = static_cast<size_t>(row) * kHamletW + part.left;
+			std::copy_n(still.px.data() + from, part.right - part.left, s.px.data() + from);
+		}
+		draw();
+		ShrinkPart(s.px, kHamletW, kHamletH, view, still.out, outW, outH, part);
+	};
+	redraw({hx - 170, hy - 190, hx + 170, hy + 110}, [&] {
+		s.Stand(kMySoldier, hx - 62, hy - 14, 0xc03028, frame);
+		s.Stand(kMyHero, hx + 8, hy - 44, 0xc03028, frame + 4);
+		s.Stand(kMySoldier, hx + 70, hy - 6, 0xc03028, frame + 9);
+		s.Stand(kMySoldier, hx - 26, hy + 50, 0xc03028, frame + 13);
+	});
+	if (burns != 1) return still.out;
+	for (const SmokeSpot &b : kBurns) {
+		const int bx = x(kHomes[kHamletVillage].x) + static_cast<int>(b.x), by = y(kHomes[kHamletVillage].y) + static_cast<int>(b.y);
+		redraw({bx - 50, by - 95, bx + 50, by + 10}, [&] { s.Stand(kGameFire, bx, by, 0, frame / 2 + static_cast<int>(b.dice % 8)); });
+	}
+	return still.out;
+}
+
+// Its lights at that moment: the windows, the torches of the village, the hearth and, if it burns, its fires.
+SkyThings HamletLights(const Arts &arts, const HamletView &view, const SkyShow &show, bool burns)
+{
+	SkyThings things;
+	// One with which all its windows are lit most of the night.
+	uint32_t dice = 0x8d2c;
+	for (const Home &home : kHomes) {
+		const float x = static_cast<float>(kHamletW * home.x / 100 - view.x), y = static_cast<float>(kHamletH * home.y / 100 - view.y);
+		for (const NightHouse &house : NightHouses()) {
+			if (std::none_of(house.classes.begin(), house.classes.end(), [&](const char *name) { return strcmp(name, home.name) == 0; })) continue;
+			for (const HouseWindow &window : house.windows) {
+				dice = dice * 1664525u + 1013904223u;
+				things.windows.push_back({x, y, window, WindowLight(show.clock, show.dayNight, house.hours, dice, show.dayLength)});
+			}
+		}
+		if (home.id != kVillage) continue;
+		const Art &art = arts.art[home.id];
+		const SpriteCell &c = art.pieces[0].frames[0].cell;
+		const float left = x + static_cast<float>(art.x + c.x), top = y + static_cast<float>(art.y + c.y);
+		AddNightFires({Fire::kVillage, 0, x, y, left, left + static_cast<float>(c.w), top + static_cast<float>(c.h), 0x2f91c4d3}, things.lights);
+		if (!burns) continue;
+		std::vector<SmokeSpot> spots;
+		for (const SmokeSpot &b : kBurns) spots.push_back({x + b.x, y + b.y, b.strength, b.dice * 2654435761u});
+		AddBlazes(spots, things.blazes, things.blazeLights);
+	}
+	AddNightFires({Fire::kCamp, 0, static_cast<float>(kHamletW * kHearthX / 100 - view.x), static_cast<float>(kHamletH * kHearthY / 100 - view.y), 0, 0, 0, 0x71b3a2c5}, things.lights);
+	return things;
+}
+
+const int kSkyBarH = 26;
+
+// The time of the match the preview goes through, with its nights or its showers marked and where it is now.
+void PaintSkyBar(Painter &p, int x, int y, int w, SkyOption option, const SkyChoice &choice, float along)
+{
+	const int minutes = SkyShowMinutes(option, choice), labelW = 58, left = x + 8, room = w - 16 - labelW, top = y + 8, tall = kSkyBarH - 14;
+	p.Fill(x, y, w, kSkyBarH, pal::bg);
+	const bool day = option == SkyOption::kDayLength;
+	const COLORREF none = day ? RGB(0xe0, 0xb8, 0x60) : pal::hairline, full = day ? RGB(0x2a, 0x3a, 0x78) : RGB(0x5a, 0xa0, 0xe0);
+	for (int i = 0; i < room; i += 2) p.Fill(left + i, top, 2, tall, Mix(none, full, static_cast<double>(SkyShowBar(option, choice, static_cast<float>(i) / static_cast<float>(room)))));
+	p.Fill(left + static_cast<int>(along * static_cast<float>(room)) - 1, top - 4, 3, tall + 8, pal::text);
+	const bool raw = p.raw;
+	p.raw = true;
+	p.Font(4);
+	p.Text(left + room, y, labelW, kSkyBarH, std::to_string(minutes) + " min", pal::text, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+	p.raw = raw;
+}
+
+// How loud it is: a loudspeaker, crossed at 0, and the steps it reaches.
+void PaintSkyVolume(Painter &p, int x, int y, int w, int h, int volume)
+{
+	const int plateH = 44, plateW = std::min(w - 16, 210), left = x + (w - plateW) / 2, top = y + h - plateH - 8, icon = 26, count = 12, from = left + 12 + icon + 12;
+	PaintTint(p, left, top, plateW, plateH, pal::bg, 205);
+	PaintVoiceIcon(p, left + 10, top + plateH / 2, volume ? VoiceMark::Talking : VoiceMark::Muted, volume ? pal::text : pal::redText, volume, icon);
+	const int each = (left + plateW - 10 - from) / count;
+	for (int i = 0; i < count; i++) {
+		const int tall = 8 + i * 20 / count;
+		p.Fill(from + i * each, top + plateH - 8 - tall, std::max(2, each - 3), tall, volume * count > i * 100 ? pal::red : pal::hairline);
+	}
+}
+
+// What an option of the night and the weather does, over the hamlet: with the hour, the lights and the weather of a match (game/skyshow.h).
+void PaintSkyOption(Painter &p, int x, int y, int w, int h, const Arts &arts, int id, const Values &v)
+{
+	const SkyOption option = SkyOptionOf(id);
+	SkyChoice choice;
+	choice.dayNight = Number(v.combos, kDayNight, kDayCycle);
+	choice.dayLength = Number(v.combos, kDayLength, kDayNormal);
+	choice.weather = Number(v.combos, kWeather, kWeatherAuto);
+	choice.often = Number(v.combos, kWeatherOften, kOftenNormal);
+	choice.effects = On(v, kWeatherEffects);
+	const double seconds = Seconds();
+	const SkyShow show = ShowSky(option, choice, seconds);
+	const int full = h;
+	if (show.along >= 0) h -= kSkyBarH;
+	const RECT dots = p.R(x, y, w, h);
+	int outW = std::max(1, static_cast<int>(dots.right - dots.left)), outH = std::max(1, static_cast<int>(dots.bottom - dots.top));
+	while (outW >= 800) outW /= 2, outH = std::max(1, outH / 2);
+	const int burns = option != SkyOption::kBurning ? 0 : On(v, kBurningBuildings) ? 2 : 1;
+	static std::vector<uint32_t> px;
+	const HamletView view = HamletViewFor(outW, outH, burns != 0);
+	px = Hamlet(arts, view, outW, outH, show.snowy, burns);
+	// One for all of them: whatever is looked at, no flash comes too soon after another.
+	static Lightning lightning;
+	PaintSky(px.data(), outW, outH, static_cast<float>(outW) / static_cast<float>(view.w), show.sky, lightning.Step(show.sky.strike, seconds * 1000), HamletLights(arts, view, show, burns == 2), seconds);
+	p.Image(x, y, w, h, px.data(), outW, outH);
+	if (show.along >= 0) PaintSkyBar(p, x, y + full - kSkyBarH, w, option, choice, show.along);
+	if (option == SkyOption::kVolume) PaintSkyVolume(p, x, y, w, h, std::clamp(Number(v.scrolls, kWeatherVolume, 60), 0, 100));
+}
 }
 
 void PaintPingPreview(Painter &p, int x, int y, int w, int h, bool off)
@@ -1776,14 +2064,18 @@ void PaintWayPreview(Painter &p, int x, int y, int w, int h, bool modern)
 namespace {
 }
 
-bool HasPreview(int id) { return KindOf(id) != kNone; }
+bool HasPreview(int id)
+{
+	const Kind kind = KindOf(id);
+	return kind != kNone && (kind != kSky || !g_noSky);
+}
 
 bool PreviewMoving() { return g_movedAt && GetTickCount() - g_movedAt < 100; }
 
 void PaintPreview(Painter &p, int x, int y, int w, int h, int id, const Values &v)
 {
 	const Kind kind = KindOf(id);
-	if (kind == kNone || w <= 0 || h <= 0) return;
+	if (!HasPreview(id) || w <= 0 || h <= 0) return;
 	p.Fill(x, y, w, h, pal::bg);
 	// Those of the voice chat need none of the game's pictures.
 	const bool drawn = kind >= kTalk;
@@ -1805,6 +2097,7 @@ void PaintPreview(Painter &p, int x, int y, int w, int h, int id, const Values &
 		else if (kind == kZoomSteps) PaintZoomSpeed(p, x, y, w, h, *arts, v);
 		else if (kind == kAway) PaintAway(p, x, y, w, h, *arts, v);
 		else if (kind == kCalled) PaintCalled(p, x, y, w, h, *arts, v);
+		else if (kind == kSky) PaintSkyOption(p, x, y, w, h, *arts, id, v);
 		else PaintTrap(p, x, y, w, h, *arts, v);
 	}
 	else if (kind == kScreens) PaintScreens(p, x, y, w, h, *arts, v);
