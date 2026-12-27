@@ -501,6 +501,7 @@ void AddChatLine(uint64_t id, const std::string &who, const std::string &text)
 	l.minute = now.wHour * 60 + now.wMinute;
 	l.at = GetTickCount();
 	std::lock_guard<std::mutex> lock(g_lock);
+	g_share.typing.erase(id);
 	g_room.chat.push_back(l);
 	g_room.chatSerial++;
 	if (g_room.chat.size() > 300) g_room.chat.erase(g_room.chat.begin());
@@ -654,8 +655,12 @@ void MirrorSpectators()
 	if (g_spectate.wanted && !g_spectate.lobby && !g_spectate.creating && g_lobby) OpenSpectators(g_spectate.delay, g_spectate.visibility);
 	if (!g_spectate.lobby) return;
 	if (!OwnLobby()) return;
-	static const char *const kCopy[] = {"name", "host", "hostid", "map", "mode", "key", "scen", "pw", "vis", "irver", "irlvl", "irbuild", "mods", "slots", "plist", "pids", "opts", "rules", "save", "t0", "t0ms", "playing", "modsv", "nopt", "drop"};
+	static const char *const kCopy[] = {"name", "host", "hostid", "map", "mode", "key", "scen", "pw", "irver", "irlvl", "irbuild", "mods", "slots", "plist", "pids", "opts", "rules", "save", "t0", "t0ms", "playing", "modsv", "nopt", "drop"};
+	SpecSet("irs", Data(g_lobby, "irm"));
 	for (const char *k : kCopy) SpecSet(k, Data(g_lobby, k));
+	// The broadcast of an unlisted room (a ranked match's) has its own audience.
+	const std::string access = Data(g_lobby, "vis");
+	SpecSet("vis", access == "2" ? std::to_string(g_spectate.visibility) : access);
 	SpecSet("main", std::to_string(g_lobby));
 	SpecSet("delay", std::to_string(g_spectate.delay));
 	MainSet("sl", std::to_string(g_spectate.lobby));
@@ -700,7 +705,8 @@ void MergeSpectateLobbies(std::vector<OnlineLobby> &list)
 			merged = true;
 		}
 		if (merged) continue;
-		if (mainId && mainId != g_lobby && Data(mainId, "imperivm") == "1" && Data(mainId, "v") == kProtocol &&
+		// An unlisted room stays out of the list: nobody but its players enters it, and its game shows as something to watch.
+		if (mainId && mainId != g_lobby && Data(mainId, "vis") != "2" && Data(mainId, "imperivm") == "1" && Data(mainId, "v") == kProtocol &&
 			_strtoui64(Data(mainId, "hostid").c_str(), nullptr, 10) != g_steam.me && !StaleLobby(mainId)) {
 			OnlineLobby mainLobby = ReadLobby(mainId);
 			FoldSpectator(mainLobby, s);
@@ -733,7 +739,32 @@ void RoomOnMessage(uint64 peer, uint8_t type, const std::string &text)
 		GameRoomCountdownReceived(seq, -1);
 		UiWakeGameThread();
 	}
+	else if (type == kRmTyping) {
+		std::lock_guard<std::mutex> lock(g_lock);
+		if (text == "1") g_share.typing[peer] = GetTickCount();
+		else g_share.typing.erase(peer);
+	}
 }
+}
+
+namespace {
+void SendToMembers(uint8_t type, const std::string &data)
+{
+	const int n = S.SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(g_steam.mm, g_lobby);
+	for (int i = 0; i < n; i++) {
+		const uint64 m = S.SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(g_steam.mm, g_lobby, i);
+		if (m != g_steam.me) g_share.rejoinOut.push_back({m, type, data});
+	}
+	PumpRejoinOut();
+}
+}
+
+void SteamSendTyping(bool on)
+{
+	if (!SteamOnlineReady()) return;
+	Post([on] {
+		if (g_lobby) SendToMembers(kRmTyping, on ? "1" : "0");
+	});
 }
 
 bool SteamSendRoomCountdown(unsigned seq, int ms)
@@ -749,13 +780,7 @@ bool SteamSendRoomCountdown(unsigned seq, int ms)
 	const uint8_t type = ms >= 0 ? kRmCountdown : kRmCountdownCancel;
 	const std::string data = text;
 	Post([type, data] {
-		if (!OwnLobby()) return;
-		const int n = S.SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(g_steam.mm, g_lobby);
-		for (int i = 0; i < n; i++) {
-			const uint64 m = S.SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(g_steam.mm, g_lobby, i);
-			if (m != g_steam.me) g_share.rejoinOut.push_back({m, type, data});
-		}
-		PumpRejoinOut();
+		if (OwnLobby()) SendToMembers(type, data);
 	});
 	return true;
 }

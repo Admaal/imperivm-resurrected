@@ -86,6 +86,9 @@ struct OnlineLobby {
 	long long startedMs = 0;
 	// "irm": what a ranked or tournament room is for the league server, "ranked:<id>" or "tournament:<id>".
 	std::string leagueTag;
+	// The same for the list of rooms only, where a ranked game shows through its spectators' room ("irs"): that room has no "irm", which
+	// would have those who watch taken for its players.
+	std::string listTag;
 	// "drop" = "ai": the game is under the league's drop rules (the AI plays for whoever drops while they come back). The spectators'
 	// room copies it, so a broadcast replays the drops as the game ran them.
 	bool dropAi = false;
@@ -103,6 +106,7 @@ struct OnlineMember {
 	bool me = false;
 	int receiving = -1;
 	uint64_t receivingBytes = 0;
+	bool typing = false;
 };
 
 struct OnlineChatLine {
@@ -216,6 +220,8 @@ std::vector<std::string> SteamMissingScenario();
 std::string SteamScenarioModName();
 void SteamReportDownloadProgress(uint64_t got, uint64_t total);
 void SteamSendChat(const std::string &text);
+// Tells the others in the Steam room that this player started or stopped writing in its chat.
+void SteamSendTyping(bool on);
 void SteamInviteFriends();
 // The players whose invitation needs no answer: the others of the player's ranked match, whose room this computer enters by itself. Their
 // invitation is neither told nor sounded. Empty to stop.
