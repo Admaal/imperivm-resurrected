@@ -1563,6 +1563,7 @@ extern const TrRow kTrRows[] = {
 	{"Always day", "Siempre de día", "Sempre giorno"},
 	{"Always night", "Siempre de noche", "Sempre notte"},
 	{"Weather", "Clima", "Meteo"},
+	{"Night and weather", "Noche y clima", "Notte e meteo"},
 	{"Weather effects", "Efectos climáticos", "Effetti meteo"},
 	{"Rain, snow, wind and lightning over the map, with their sounds. They change nothing of the match, and are not drawn on the whole map.", "Lluvia, nieve, viento y relámpagos sobre el mapa, con sus sonidos. No cambian nada de la partida, y no se dibujan en el mapa entero.", "Pioggia, neve, vento e fulmini sulla mappa, con i loro suoni. Non cambiano nulla della partita e non si disegnano sulla mappa intera."},
 	{"On automatic it comes and goes: snow in winter and over the land with snow, and rain over the rest.", "En automático va y viene: nieve en invierno y sobre el suelo nevado, y lluvia en lo demás.", "In automatico va e viene: neve d'inverno e sul terreno innevato, e pioggia sul resto."},

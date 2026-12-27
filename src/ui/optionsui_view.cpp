@@ -583,18 +583,20 @@ Page InterfacePage(const Values &v)
 	routes.items = {"The whole way", "Only the destination", "Hidden"};
 	map.push_back(routes);
 	map.push_back(Toggle(v, "Respawn timers", kRespawnTimers));
+	page.cards.push_back({"Map", map});
 	// The map the game draws by itself has neither.
 	if (LiveMap(v)) {
+		std::vector<Row> sky;
 		Row day = Combo(v, "Day and night", kDayNight), weather = Combo(v, "Weather", kWeather);
 		day.items = {"Cycle", "Always day", "Always night"};
 		weather.items = {"Automatic", "Rain", "Snow", "Storm"};
-		map.push_back(day);
+		sky.push_back(day);
 		if (v.combos.count(kDayNight) && v.combos.at(kDayNight) == kDayCycle) {
 			Row length = Combo(v, "Length of the day", kDayLength);
 			length.items = {"Short", "Normal", "Long"};
-			AddSub(map, {length});
+			AddSub(sky, {length});
 		}
-		map.push_back(Toggle(v, "Weather effects", kWeatherEffects));
+		sky.push_back(Toggle(v, "Weather effects", kWeatherEffects));
 		if (Check(v, kWeatherEffects)) {
 			std::vector<Row> under = {weather};
 			if (v.combos.count(kWeather) && v.combos.at(kWeather) == kWeatherAuto) {
@@ -602,11 +604,11 @@ Page InterfacePage(const Values &v)
 				often.items = {"Rarely", "Normal", "Often"};
 				under.push_back(often);
 			}
-			AddSub(map, under);
+			AddSub(sky, under);
 		}
-		map.push_back(Toggle(v, "Burning buildings", kBurningBuildings));
+		sky.push_back(Toggle(v, "Burning buildings", kBurningBuildings));
+		page.cards.push_back({"Night and weather", sky});
 	}
-	page.cards.push_back({"Map", map});
 	Row chat = ActionRow("Chat position", kResetChatPlace, "Reset");
 	chat.enabled = !Disabled(v, kResetChatPlace);
 	page.cards.push_back({"Language and chat", {Combo(v, "Language", kLanguage), Toggle(v, "Show badges in the chat", kChatBadges), chat}});

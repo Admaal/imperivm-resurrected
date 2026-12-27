@@ -1556,6 +1556,7 @@
 {"en":"Always day","es":"Siempre de día","it":"Sempre giorno"},
 {"en":"Always night","es":"Siempre de noche","it":"Sempre notte"},
 {"en":"Weather","es":"Clima","it":"Meteo"},
+{"en":"Night and weather","es":"Noche y clima","it":"Notte e meteo"},
 {"en":"Weather effects","es":"Efectos climáticos","it":"Effetti meteo"},
 {"en":"Rain, snow, wind and lightning over the map, with their sounds. They change nothing of the match, and are not drawn on the whole map.","es":"Lluvia, nieve, viento y relámpagos sobre el mapa, con sus sonidos. No cambian nada de la partida, y no se dibujan en el mapa entero.","it":"Pioggia, neve, vento e fulmini sulla mappa, con i loro suoni. Non cambiano nulla della partita e non si disegnano sulla mappa intera."},
 {"en":"On automatic it comes and goes: snow in winter and over the land with snow, and rain over the rest.","es":"En automático va y viene: nieve en invierno y sobre el suelo nevado, y lluvia en lo demás.","it":"In automatico va e viene: neve d'inverno e sul terreno innevato, e pioggia sul resto."},
