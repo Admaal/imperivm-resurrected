@@ -77,6 +77,25 @@ void AddsThePingNotifications()
 	CHECK(data.find("UI/Icons/Notifications/flag_red.rle") != std::string::npos);
 }
 
+// The tactic asked to sell food until it had 1000, without waiting: with food to spare it never ended, and took half of the simulation.
+void SellsFoodOncePerRoundInTheGameIberianTactic()
+{
+	const BuiltinText *fix = Find("data/ai/ts_iberiantactic2.vs");
+	CHECK(fix != nullptr);
+	if (!fix) return;
+	CHECK(fix->gameFileSha256 != nullptr);
+	if (!fix->gameFileSha256) return;
+	CHECK_EQ(std::string(fix->gameFileSha256), "d318a5f6cc5bf916658bb4dd4b6d0883362844436c854e16ce96b303ed5bc97f");
+	const std::string before = "\twhile (olSpies.count<3)\r\n\t{\r\n\t\tSleep(5234 + rand(20)*100);\r\n";
+	const std::string sell = " (set.food>1000)\r\n\t\t\tset.TSResearch(\"Sell food\");\t\r\n";
+	const std::string between = "\t}\r\n\twhile (olMountaineers.count < nCount)\r\n\t{\r\n";
+	std::string data = before + "\t\twhile" + sell + between + "\t\twhile" + sell;
+	std::vector<std::string> errors;
+	CHECK(PatchScriptText(data, fix->text, errors, true));
+	CHECK(errors.empty());
+	CHECK_EQ(data, before + "\t\tif" + sell + between + "\t\tif" + sell);
+}
+
 void FixesOnlyTheGameGaulTactic()
 {
 	const BuiltinText *fix = Find("data/ai/ts_gaultactic.vs");
@@ -244,6 +263,7 @@ void KeepsTheMenuOfAPack()
 int main()
 {
 	AppliesAnywhere();
+	SellsFoodOncePerRoundInTheGameIberianTactic();
 	FixesOnlyTheGameGaulTactic();
 	GathersEachArmyBeforeMovingItsHero();
 	UsesTheRoomRuleForOriginalAttachment();
