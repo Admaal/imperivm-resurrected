@@ -110,66 +110,6 @@ void there_are_never_too_many()
 	CHECK(out.size() == kMostLights);
 }
 
-struct Burning {
-	std::vector<WorldBlaze> blazes;
-	std::vector<WorldLight> lights;
-};
-Burning Burn(std::vector<SmokeSpot> spots)
-{
-	Burning b;
-	AddBlazes(spots, b.blazes, b.lights);
-	return b;
-}
-
-void damage_feeds_the_fire()
-{
-	// Out, there is none; from the first blow there is a small one, as in the game.
-	CHECK(Burn({{10, 20, 0, 5}, {10, 20, -3, 5}}).blazes.empty());
-	CHECK(Burn({{10, 20, 1, 5}}).blazes.size() == 1 && Burn({{10, 20, 1, 5}}).blazes[0].tall < 30);
-	float tall = 0, smoke = 0, reach = 0;
-	for (int strength : {5, 25, kSmokeStanding, kSmokeStrongest}) {
-		const Burning b = Burn({{10, 20, strength, 5}});
-		CHECK(b.blazes.size() == 1 && b.lights.size() == 1);
-		if (b.blazes.size() != 1 || b.lights.size() != 1) continue;
-		CHECK(b.blazes[0].x == 10 && b.blazes[0].y == 20 && b.blazes[0].phase >= 0 && b.blazes[0].phase <= 1);
-		CHECK(b.blazes[0].tall > tall && b.blazes[0].smoke > smoke && b.blazes[0].smoke <= 1 && b.lights[0].reach > reach);
-		CHECK(b.lights[0].flame == 0);
-		tall = b.blazes[0].tall;
-		smoke = b.blazes[0].smoke;
-		reach = b.lights[0].reach;
-	}
-	CHECK(tall > 30 && tall < 80);
-	// One that stands is as good as in flames.
-	CHECK(Burn({{0, 0, kSmokeStanding, 1}}).blazes[0].tall > tall * 0.75f);
-	// What the game may say past its own most is its most.
-	CHECK(Burn({{0, 0, 4000, 1}}).blazes.size() == 1 && Burn({{0, 0, 4000, 1}}).blazes[0].tall == tall);
-}
-
-void the_worst_fires_stay()
-{
-	std::vector<SmokeSpot> spots;
-	for (int i = 0; i < 1000; i++) spots.push_back({static_cast<float>(i), 0, 20 + i * 7 % 70, static_cast<uint32_t>(i)});
-	const Burning b = Burn(spots);
-	CHECK(b.blazes.size() == kMostBlazes && b.lights.size() == kMostBlazes);
-	// A hundred of each strength from 20 to 83, by sevens: the two strongest go in whole, and the third in part.
-	const Burning third = Burn({{0, 0, 69, 1}});
-	const float least = third.blazes.empty() ? 1e9f : third.blazes[0].tall;
-	for (const WorldBlaze &w : b.blazes) CHECK(w.tall >= least);
-}
-
-void a_fire_is_heard_when_it_is_seen()
-{
-	const float view[4] = {0, 0, 1920, 1080};
-	const auto heard = [&](std::vector<SmokeSpot> spots, float z = 1) { return BlazeHeard(Burn(spots).blazes, view, z); };
-	CHECK(heard({}) == 0);
-	CHECK(heard({{4000, 500, 90, 1}}) == 0);
-	const float one = heard({{900, 500, 40, 1}}), big = heard({{900, 500, 95, 1}}), city = heard({{900, 500, 95, 1}, {700, 400, 95, 2}, {300, 700, 95, 3}, {1000, 200, 95, 4}});
-	CHECK(one > 0.05f && one < big && big < city && city <= 1);
-	// It comes little by little as the camera gets there, and it is faint over the whole map.
-	const float edge = heard({{2000, 500, 95, 1}});
-	CHECK(edge > 0 && edge < big);
-	CHECK(heard({{900, 500, 95, 1}}, 0.13f) < big / 2);
-}
 }
 
 int main()
@@ -181,8 +121,5 @@ int main()
 	gates_have_one_at_each_side_whichever_way_they_look();
 	a_hero_walks_with_the_same_light();
 	there_are_never_too_many();
-	damage_feeds_the_fire();
-	the_worst_fires_stay();
-	a_fire_is_heard_when_it_is_seen();
 	return test::Summary("nightfires");
 }

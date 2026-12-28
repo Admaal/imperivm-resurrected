@@ -22,7 +22,7 @@
 #include "ui/gamesprites.h"
 
 namespace {
-const float kRainSeconds = 12, kWindSeamSeconds = 3, kFireSeamSeconds = 2, kCricketSeconds = 24;
+const float kRainSeconds = 12, kWindSeamSeconds = 3, kCricketSeconds = 24;
 // As loud as the rain is made (core/rainsound.cpp), so the volumes compare.
 const float kLoudness = 0.1f;
 // The loudest crack of a fire.
@@ -30,7 +30,6 @@ const float kCrack = 0.5f;
 // Two winds of the game that blow long enough.
 const char *const kWinds[2] = {"SOUNDS\\AMBIENT\\WIND5.WAV", "SOUNDS\\AMBIENT\\WIND6.WAV"};
 // And its two longest fires.
-const char *const kFires[2] = {"SOUNDS\\EFFECTS\\FIRE1.WAV", "SOUNDS\\EFFECTS\\FIRE2.WAV"};
 // The thunders made: near, less near and far, two of each.
 const int kThunders = 6;
 static_assert(kThunders <= kShotSounds, "each has its place");
@@ -63,7 +62,6 @@ DWORD WINAPI Prepare(LPVOID)
 			else LoopSoundMake(loop, round);
 		};
 		join(kLoopWind, kWinds, kWindSeamSeconds, "wind");
-		join(kLoopFire, kFires, kFireSeamSeconds, "fire");
 	}
 	for (int i = 0; i < kThunders; i++) ShotSoundMake(i, Thunder(rate, NearnessOf(i), static_cast<uint32_t>(i) * 7 + 3));
 	LogD("audio", "the sounds of the weather are ready");
@@ -71,12 +69,12 @@ DWORD WINAPI Prepare(LPVOID)
 }
 }
 
-void StormSoundStep(const WorldSky *sky, const ThunderCall &thunder, float fires)
+void StormSoundStep(const WorldSky *sky, const ThunderCall &thunder)
 {
 	static bool prepared = false, silent = true;
 	const int volume = GetConfig().weatherVolume;
 	const bool heard = sky && volume > 0;
-	if (heard && !prepared && (sky->rain > 0 || sky->wind > 0 || sky->night > 0 || fires > 0)) {
+	if (heard && !prepared && (sky->rain > 0 || sky->wind > 0 || sky->night > 0)) {
 		prepared = true;
 		const HANDLE thread = CreateThread(nullptr, 0, &Prepare, nullptr, 0, nullptr);
 		if (thread) CloseHandle(thread);
@@ -84,7 +82,6 @@ void StormSoundStep(const WorldSky *sky, const ThunderCall &thunder, float fires
 	}
 	LoopSoundSet(kLoopRain, heard ? RainGain(sky->rain, volume) : 0);
 	LoopSoundSet(kLoopWind, heard ? WindGain(sky->wind, volume) : 0);
-	LoopSoundSet(kLoopFire, heard ? FireGain(fires, volume) : 0);
 	LoopSoundSet(kLoopCrickets, heard ? CricketGain(sky->night, sky->rain + sky->snow, sky->wind, sky->white, volume) : 0);
 	if (!heard) {
 		if (!silent) ShotSoundsFade();

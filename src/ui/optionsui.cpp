@@ -257,7 +257,6 @@ void SetExtras(Values &v, const Config &c)
 	v.combos[kWeatherOften] = c.weatherOften;
 	v.combos[kDayLength] = c.dayLength;
 	v.checks[kWeatherEffects] = c.weatherEffects;
-	v.checks[kBurningBuildings] = c.burningBuildings;
 	v.checks[kPauseInBackground] = c.pauseInBackground;
 	v.checks[kChatBadges] = c.chatBadges;
 	v.checks[kMatchFoundSound] = c.matchFoundSound;
@@ -322,7 +321,7 @@ void SetUpdateStatus(Values &v)
 void CopyExtras(Values &to, const Values &from)
 {
 	CopySystemExtras(to, from);
-	for (int id : {kPauseInBackground, kHealthBarHeroes, kChatBadges, kMatchFoundSound, kAlertFront, kAllyColors, kRespawnTimers, kOwnerOutlines, kMinimap, kMinimapRoutes, kLiveMap, kWeatherEffects, kBurningBuildings}) CopyId(to.checks, from.checks, id);
+	for (int id : {kPauseInBackground, kHealthBarHeroes, kChatBadges, kMatchFoundSound, kAlertFront, kAllyColors, kRespawnTimers, kOwnerOutlines, kMinimap, kMinimapRoutes, kLiveMap, kWeatherEffects}) CopyId(to.checks, from.checks, id);
 	CopyId(to.combos, from.combos, kHealthBars);
 	CopyId(to.combos, from.combos, kAllyPalette);
 	for (int id : {kUnitRoutes, kVoiceMode, kVoiceEnemies, kDayNight, kDayLength, kWeather, kWeatherOften, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
@@ -574,7 +573,6 @@ void CommitExtras(const Values &v)
 	const auto routes = v.combos.find(kUnitRoutes);
 	if (routes != v.combos.end()) c.unitRoutes = std::clamp(routes->second, 0, 2);
 	c.weatherEffects = CheckOr(v, kWeatherEffects, c.weatherEffects);
-	c.burningBuildings = CheckOr(v, kBurningBuildings, c.burningBuildings);
 	const auto dayNight = v.combos.find(kDayNight), weather = v.combos.find(kWeather);
 	const auto often = v.combos.find(kWeatherOften), dayLength = v.combos.find(kDayLength);
 	if (dayNight != v.combos.end()) c.dayNight = std::clamp(dayNight->second, 0, kDayNightCount - 1);

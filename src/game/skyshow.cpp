@@ -19,8 +19,6 @@ const double kAutoSeconds = 16, kBeforeMs = 60000, kShowerMs = 3 * kMinuteMs + 4
 const uint32_t kSeed = 56;
 // The gusts of wind would be a flicker at the pace of an hour in some seconds: this much of it for how hard it falls.
 const float kSteadyWind = 0.3f;
-// The hour a building burns at: its light is seen, and the smoke too.
-const uint32_t kBurningAt = kDayMs + kDuskMs * 58 / 100;
 
 uint32_t DayMs(int dayLength) { return dayLength == kDayShort ? kWholeDayMs / 2 : dayLength == kDayLong ? kWholeDayMs * 2 : kWholeDayMs; }
 
@@ -88,11 +86,6 @@ SkyShow ShowSky(SkyOption option, const SkyChoice &c, double seconds)
 		s.sky = Passing(s.clock, 0, c.often);
 		break;
 	}
-	case SkyOption::kBurning:
-		s.clock = kBurningAt;
-		s.dayNight = kDayCycle;
-		s.sky = SkyAt(kBurningAt, 0, kSeed, kDayCycle, kWeatherNone);
-		break;
 	case SkyOption::kVolume:
 		s.clock = real;
 		s.dayNight = kNightAlways;

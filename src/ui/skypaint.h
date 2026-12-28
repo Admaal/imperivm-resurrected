@@ -22,12 +22,11 @@ struct LitWindow {
 // What of a small scene gives light. All of it in the scene's own pixels, which are the game's.
 struct SkyThings {
 	std::vector<LitWindow> windows;
-	std::vector<WorldLight> lights, blazeLights;
-	std::vector<WorldBlaze> blazes;
+	std::vector<WorldLight> lights;
 };
 
 // The hour and the weather over the picture of a scene (0xRRGGBB, w x h), where each pixel of the game takes `scale`: as the match has them
-// (app/shaders/light.hlsl, weather.hlsl, bolt.hlsl and blaze.hlsl), worked out here as the options are painted without the card.
+// (app/shaders/light.hlsl, weather.hlsl and bolt.hlsl), worked out here as the options are painted without the card.
 void PaintSky(uint32_t *px, int w, int h, float scale, const WorldSky &sky, const LightningNow &lightning, const SkyThings &things, double seconds);
 
 }

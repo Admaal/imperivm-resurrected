@@ -20,7 +20,7 @@ enum ControlId {
 	kAlerts = 0x1113, kAutosaveCopies = 0x1116, kSaveOnExit = 0x1119, kShowNet = 0x111A, kLanguage = 0x111C, kMonitor = 0x111D, kUpdates = 0x111E,
 	kPanelCompact = 0x9001, kPanelOpacity = 0x9002, kPanelCorner = 0x9004, kPanelScale = 0x9005, kPerfWindow = 0x9006, kOpenLogs = 0x9101, kCreateReport = 0x9102,
 	kHealthBars = 0x9030, kPauseInBackground = 0x9031, kHealthBarHeroes = 0x9035, kAllyColors = 0x9036, kAllyPalette = 0x9037, kAllySelf = 0x9038, kAllyAllies = 0x9039, kAllyEnemies = 0x903A, kRespawnTimers = 0x903B, kZoomSpeed = 0x903C, kOwnerOutlines = 0x903D, kMinimap = 0x903E, kMinimapRoutes = 0x903F, kUnitRoutes = 0x9034, kLiveMap = 0x9032,
-	kDayNight = 0x9060, kWeather = 0x9061, kWeatherEffects = 0x9062, kWeatherVolume = 0x9063, kBurningBuildings = 0x9064, kWeatherOften = 0x9065, kDayLength = 0x9066,
+	kDayNight = 0x9060, kWeather = 0x9061, kWeatherEffects = 0x9062, kWeatherVolume = 0x9063, kWeatherOften = 0x9065, kDayLength = 0x9066,
 	kFpsLimit = 0x9012,
 	kMasterVolume = 0x9020, kNatureVolume = 0x9021, kConversationVolume = 0x9022, kOutputDevice = 0x9023, kVoiceVolume = 0x9024, kVoiceMode = 0x9025, kVoiceSensitivity = 0x9026, kVoiceEnemies = 0x9027, kVoiceMicrophone = 0x9028,
 	kModVersion = 0x9040, kLogLevel = 0x9042, kCheckUpdates = 0x9103, kResetChatPlace = 0x9104, kVoiceTest = 0x9106,

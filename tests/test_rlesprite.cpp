@@ -110,20 +110,5 @@ int main()
 	file += kPixels;
 	U32(file, 0);
 	CHECK(!Parse(file, sheet));
-	// What shines, as the fires do: the colours themselves, five bits for each, and no palette.
-	const std::string shines("\x04\x00\x0a\x00" "\x01\x02\x00\x7c\x1f\x00" "\x00\x01\xe0\x03\x02\x00", 16);
-	Head(file, 5, 1, 1);
-	Cell(file, 3);
-	file += "pamm";
-	U32(file, 88);
-	U32(file, 0);
-	CHECK(Parse(file, sheet));
-	CHECK(sheet.shines);
-	const auto *rows = reinterpret_cast<const uint8_t *>(shines.data());
-	CHECK(DecodeSprite(sheet.cells[0], rows, shines.size(), px));
-	CHECK(px.index == std::vector<int16_t>({-1, 0x7c00, 0x001f, 0x03e0, -1, -1}));
-	for (size_t cut = 0; cut < shines.size(); cut++) CHECK(!DecodeSprite(sheet.cells[0], rows, cut, px));
-	CHECK_EQ(SpriteColor(sheet, 0x7c00, 0), 0xff0000u);
-	CHECK_EQ(SpriteColor(sheet, 0x001f, 0), 0x0000ffu);
 	return test::Summary("rlesprite");
 }

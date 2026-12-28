@@ -202,8 +202,7 @@ const char *TipOf(const Row &r)
 	case kWeather: return "On automatic it comes and goes: snow in winter and over the land with snow, and rain over the rest.";
 	case kWeatherOften: return "How often the automatic weather brings rain or snow: at most once each half an hour of the match or each quarter, or each nine minutes. To see the same as the others, all of you need the same.";
 	case kDayLength: return "How long a whole day lasts: 8, 16 or 32 minutes of the match, a quarter of them of night. To see the same as the others, all of you need the same.";
-	case kBurningBuildings: return "The buildings that are hit burn with high flames, that light what is around by night. They go out by themselves a while after the last blow. It is only how it looks.";
-	case kWeatherVolume: return "The rain, the wind, the thunder, the burning buildings and the crickets. At 0 they are not heard.";
+	case kWeatherVolume: return "The rain, the wind, the thunder and the crickets. At 0 they are not heard.";
 	case kUnitRoutes: return "What shows of the way the units you have selected will take: all of it, only where they are going, or nothing.";
 	case kModVersion: return "The version of Imperivm Resurrected you have installed.";
 	case kUpdates: return "What the mod does when a new version comes out.";
@@ -606,7 +605,6 @@ Page InterfacePage(const Values &v)
 			}
 			AddSub(sky, under);
 		}
-		sky.push_back(Toggle(v, "Burning buildings", kBurningBuildings));
 		page.cards.push_back({"Night and weather", sky});
 	}
 	Row chat = ActionRow("Chat position", kResetChatPlace, "Reset");
@@ -647,7 +645,7 @@ Page SoundPage(const Values &v)
 	if (nature.value < 1) nature.value = std::max(1, Scroll(v, kEffectsVolume));
 	// The online alerts (chat, invitations, the horn of a match found) sound and are set with the other volumes; the horn goes with them.
 	std::vector<Row> volume = {Slider(v, "General volume", kMasterVolume, 0, 100), ToggleSlider(v, "Music", kMusicOn, kMusicVolume, 1, 100),
-		ToggleSlider(v, "Sound effects", kEffectsOn, kEffectsVolume, 1, 100), nature, Slider(v, "Weather, fire and night", kWeatherVolume, 0, 100), ToggleSlider(v, "Unit speech", kSpeechOn, kSpeechVolume, 1, 100),
+		ToggleSlider(v, "Sound effects", kEffectsOn, kEffectsVolume, 1, 100), nature, Slider(v, "Weather and night", kWeatherVolume, 0, 100), ToggleSlider(v, "Unit speech", kSpeechOn, kSpeechVolume, 1, 100),
 		ToggleSlider(v, "Conversations", kConversationsOn, kConversationVolume, 1, 100), ToggleSlider(v, "Cutscenes", kMovieOn, kMovieVolume, 0, 100),
 		ToggleSlider(v, "Alerts", kAlerts, kAlertVolume, 1, 100)};
 	if (Check(v, kAlerts)) AddSub(volume, {Toggle(v, "Sound when a match is found", kMatchFoundSound)});

@@ -17,8 +17,6 @@ struct SpriteCell {
 	bool outside = false;
 	// Only a shape, without pixels: its index is 0 where there is something.
 	bool mask = false;
-	// Its pixels are RGB555 colours, not entries of the palette.
-	bool colors = false;
 	bool Empty() const { return w <= 0 || h <= 0; }
 };
 
@@ -26,8 +24,6 @@ struct SpriteSheet {
 	int cols = 0, rows = 0;
 	// The first 64 entries of the palette are shades of the player's colour.
 	bool playerColor = false;
-	// It has no palette: its pixels are RGB555 colours of a light, each as much over what is behind it as it is bright.
-	bool shines = false;
 	std::vector<SpriteCell> cells;
 	// 0xRRGGBB.
 	std::vector<uint32_t> palette;
@@ -35,7 +31,7 @@ struct SpriteSheet {
 
 struct SpritePixels {
 	int w = 0, h = 0;
-	// The palette entry of each pixel, or its RGB555 colour, or -1 where there is nothing.
+	// The palette entry of each pixel, or -1 where there is nothing.
 	std::vector<int16_t> index;
 };
 

@@ -18,7 +18,7 @@ struct Look {
 	float flame, apart;
 	bool stands;
 };
-const uint32_t kTorchColor = 0xc82484ff, kHearthColor = 0xe02484ff, kBlazeColor = 0x001a62ff;
+const uint32_t kTorchColor = 0xc82484ff, kHearthColor = 0xe02484ff;
 const float kTorchReach = 150, kCampFlame = 30;
 // A torch is this many flames tall (shaders/light.hlsl). One on the ground is this far out of the wall; one on the wall hangs as high again.
 const float kTorchTall = 1.4f, kTorchOut = 38, kTorchBefore = 10;
@@ -83,33 +83,4 @@ void AddNightFires(const FireSpot &s, std::vector<WorldLight> &out)
 		const float to = look.apart * half;
 		torch(middle + (i ? to : -to), s.bottom - to * kWallRise + (look.stands ? kTorchOut : kTorchBefore), i);
 	}
-}
-
-void AddBlazes(std::vector<SmokeSpot> &spots, std::vector<WorldBlaze> &out, std::vector<WorldLight> &lights)
-{
-	spots.erase(std::remove_if(spots.begin(), spots.end(), [](const SmokeSpot &s) { return s.strength <= 0; }), spots.end());
-	const size_t room = kMostBlazes - std::min(out.size(), kMostBlazes);
-	if (spots.size() > room) {
-		std::nth_element(spots.begin(), spots.begin() + static_cast<ptrdiff_t>(room), spots.end(),
-			[](const SmokeSpot &a, const SmokeSpot &b) { return a.strength > b.strength; });
-		spots.resize(room);
-	}
-	for (const SmokeSpot &s : spots) {
-		const float hard = std::pow(static_cast<float>(std::min(s.strength, kSmokeStrongest)) / kSmokeStrongest, 0.75f);
-		const float phase = PhaseOf(s.dice, 2);
-		out.push_back({s.x, s.y, kTallest * (0.3f + 0.7f * hard), 0.35f + 0.65f * hard, phase});
-		const uint32_t strong = static_cast<uint32_t>(170 + 85 * hard);
-		lights.push_back({s.x, s.y, 160 + 240 * hard, 0, kBlazeColor | strong << 24, phase});
-	}
-}
-
-float BlazeHeard(const std::vector<WorldBlaze> &blazes, const float view[4], float z)
-{
-	float all = 0;
-	for (const WorldBlaze &b : blazes) {
-		const float outX = std::max({view[0] - b.x, b.x - view[2], 0.0f}), outY = std::max({view[1] - b.y, b.y - view[3], 0.0f});
-		const float near1 = 1 - std::hypot(outX, outY) / kHeardPast;
-		if (near1 > 0) all += near1 * b.tall / kTallest;
-	}
-	return (1 - std::exp(-all / 2.5f)) * std::clamp(z * 1.2f, 0.15f, 1.0f);
 }

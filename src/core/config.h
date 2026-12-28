@@ -109,8 +109,6 @@ struct Config {
 	int dayNight = 0, weather = 0;
 	// [Map] WeatherEffects: there is rain, snow, wind and lightning at all, seen or heard.
 	bool weatherEffects = true;
-	// [Map] BurningBuildings: the fires of the buildings that are hit are drawn by the mod, with their light (game/nightfires.h).
-	bool burningBuildings = true;
 	// [Map] WeatherOften and DayLength: how often the automatic weather has something and how long a day of the match lasts (game/sky.h).
 	int weatherOften = 1, dayLength = 1;
 

@@ -47,14 +47,6 @@ void crickets_sing_in_a_still_night()
 	CHECK(CricketGain(1, 0, 0, 0, 0) == 0);
 }
 
-void a_fire_crackles_as_it_is_seen()
-{
-	CHECK(FireGain(0, 50) == 0 && FireGain(1, 0) == 0);
-	CHECK(FireGain(0.3f, 50) > 0 && FireGain(0.3f, 50) < FireGain(1, 50) && FireGain(1, 50) <= 1);
-	// Under the rain of a storm, and heard.
-	CHECK(FireGain(1, 50) > RainGain(1, 50) / 2 && FireGain(1, 50) < RainGain(1, 50) * 1.5f);
-}
-
 std::vector<float> Tone(size_t samples, float hz, float loud)
 {
 	std::vector<float> v(samples * 2);
@@ -111,7 +103,6 @@ int main()
 	it_goes_on_the_scale_of_the_game();
 	each_goes_with_its_strength();
 	crickets_sing_in_a_still_night();
-	a_fire_crackles_as_it_is_seen();
 	two_recordings_go_round_without_a_gap();
 	a_crack_is_tamed();
 	return test::Summary("weathersound");

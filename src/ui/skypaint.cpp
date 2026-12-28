@@ -14,8 +14,6 @@ namespace {
 const float kDropsEvery = 600, kFlakesEvery = 330, kSplashesEvery = 1800;
 const float kSlantStill = 0.07f, kSlantBlown = 0.55f, kFlakesBlown = 210, kFlamesBlown = 0.38f;
 const float kFlashLight[3] = {0.62f, 0.7f, 0.85f};
-const float kBlazeByDay = 0.4f;
-const int kNoiseSide = 128, kNoiseCells = 8;
 // The light is worked out in dots of this many pixels a side: it is soft.
 const int kLightShrink = 4;
 // A preview is small: what falls is drawn as on a screen this many pixels wide, no larger than in the match nor so small that it is not seen.
@@ -78,43 +76,6 @@ struct Canvas {
 	}
 };
 
-// Turbulence and plain noise that repeats: MakeNoise of app/worldgpu.cpp.
-struct NoiseTable {
-	std::vector<float> turbulence, plain;
-	NoiseTable()
-	{
-		const auto dice = [](int x, int y, int cells) {
-			uint32_t h = static_cast<uint32_t>((x % cells) + (y % cells) * cells + cells * 7919) * 2654435761u;
-			h = (h ^ h >> 15) * 2246822519u;
-			return static_cast<float>((h ^ h >> 13) & 0xffff) / 65535;
-		};
-		const auto noise = [&](int x, int y, int cells) {
-			const int cell = kNoiseSide / cells, cx = x / cell, cy = y / cell;
-			const float fx = Smooth(0, 1, static_cast<float>(x % cell) / static_cast<float>(cell)), fy = Smooth(0, 1, static_cast<float>(y % cell) / static_cast<float>(cell));
-			return Mix(Mix(dice(cx, cy, cells), dice(cx + 1, cy, cells), fx), Mix(dice(cx, cy + 1, cells), dice(cx + 1, cy + 1, cells), fx), fy);
-		};
-		for (int i = 0; i < kNoiseSide * kNoiseSide; i++) {
-			const int x = i % kNoiseSide, y = i / kNoiseSide;
-			plain.push_back(noise(x, y, kNoiseCells));
-			turbulence.push_back(0.55f * plain.back() + 0.29f * noise(x, y, 2 * kNoiseCells) + 0.16f * noise(x, y, 4 * kNoiseCells));
-		}
-	}
-	static float At(const std::vector<float> &of, float x, float y)
-	{
-		x = x * kNoiseSide / kNoiseCells - 0.5f;
-		y = y * kNoiseSide / kNoiseCells - 0.5f;
-		const float left = Floor(x), top = Floor(y);
-		const int x0 = static_cast<int>(left) & (kNoiseSide - 1), y0 = static_cast<int>(top) & (kNoiseSide - 1), x1 = (x0 + 1) & (kNoiseSide - 1), y1 = (y0 + 1) & (kNoiseSide - 1);
-		const auto v = [&of](int cx, int cy) { return of[static_cast<size_t>(cy) * kNoiseSide + cx]; };
-		return Mix(Mix(v(x0, y0), v(x1, y0), x - left), Mix(v(x0, y1), v(x1, y1), x - left), y - top);
-	}
-};
-const NoiseTable &Noises()
-{
-	static const NoiseTable table;
-	return table;
-}
-
 Rgb ColorOf(uint32_t abgr) { return {static_cast<float>(abgr & 255) / 255, static_cast<float>(abgr >> 8 & 255) / 255, static_cast<float>(abgr >> 16 & 255) / 255}; }
 
 struct Flicker {
@@ -132,17 +93,16 @@ const float kFoot = 1.4f, kFlat = 0.71f;
 // The light of the hour with what the fires add to it, over the picture (light.hlsl and shade.hlsl). `flash` is that of the lightning.
 void Shade(const Canvas &c, const WorldSky &sky, float flash, const SkyThings &things, float seconds)
 {
-	if (!sky.Shades() && flash <= 0 && things.blazeLights.empty()) return;
+	if (!sky.Shades() && flash <= 0) return;
 	const int w = c.w / kLightShrink + 2, h = c.h / kLightShrink + 2;
 	// Half of the light, as there: it stops at twice the day's.
 	const Rgb hour = {std::min((sky.light[0] + flash * kFlashLight[0]) / 2, 1.0f), std::min((sky.light[1] + flash * kFlashLight[1]) / 2, 1.0f), std::min((sky.light[2] + flash * kFlashLight[2]) / 2, 1.0f)};
 	std::vector<Rgb> light(static_cast<size_t>(w) * h, hour);
 	const Canvas dots = {nullptr, w, h, c.scale / kLightShrink};
-	const auto fires = [&](const std::vector<WorldLight> &of, float shows, bool join) {
-		if (shows <= 0) return;
-		for (const WorldLight &l : of) {
+	if (sky.night > 0) {
+		for (const WorldLight &l : things.lights) {
 			const float beat = FlickerOf(l, seconds).beat, reach = l.reach * (1 + 0.03f * beat) * dots.scale;
-			const float strong = shows * 0.5f * static_cast<float>(l.color >> 24) / 255 * (1 + 0.09f * beat);
+			const float strong = sky.night * 0.5f * static_cast<float>(l.color >> 24) / 255 * (1 + 0.09f * beat);
 			if (reach <= 0) continue;
 			const Rgb color = ColorOf(l.color);
 			// Each dot is where its first pixel's corner is, so that they are joined without a jump.
@@ -150,15 +110,13 @@ void Shade(const Canvas &c, const WorldSky &sky, float flash, const SkyThings &t
 			dots.Each(x - reach, y - reach * kFlat, x + reach, y + reach * kFlat, [&](int dx, int dy, float px, float py) {
 				const float ax = (px - x) / reach, ay = (py - y) / (reach * kFlat), a = Saturate(1 - ax * ax - ay * ay), k = strong * a * a;
 				Rgb &to = light[static_cast<size_t>(dy) * w + dx];
-				const auto add = [&](float &v, float more) { v = std::min(1.0f, join ? more + v * (1 - more) : v + more); };
+				const auto add = [&](float &v, float more) { v = std::min(1.0f, v + more); };
 				add(to.r, color.r * k);
 				add(to.g, color.g * k);
 				add(to.b, color.b * k);
 			});
 		}
-	};
-	fires(things.lights, sky.night, false);
-	fires(things.blazeLights, kBlazeByDay + (1 - kBlazeByDay) * sky.night, true);
+	}
 	// 8.8 numbers, twice the light: each row of dots is a pair of ends for the pixels between.
 	struct Part {
 		int v[3];
@@ -242,76 +200,6 @@ void Flames(const Canvas &c, const WorldSky &sky, const std::vector<WorldLight> 
 			const Rgb own = body > 0 ? Rgb{hot.r * body, hot.g * body, hot.b * body} : Rgb{0.23f * stick, 0.14f * stick, 0.08f * stick};
 			c.Over(px, py, {own.r * shows + color.r * halo, own.g * shows + color.g * halo, own.b * shows + color.b * halo}, std::max(body, stick) * shows);
 		});
-	}
-}
-
-// The burning buildings (blaze.hlsl): the puffs of the smoke of each and, over them, its flames and its sparks.
-void Blazes(const Canvas &c, const WorldSky &sky, const std::vector<WorldBlaze> &blazes, float seconds)
-{
-	const int kPieces = 10, kPuffs = 7;
-	if (blazes.empty()) return;
-	const NoiseTable &noises = Noises();
-	const auto turbulence = [&noises](float x, float y) { return NoiseTable::At(noises.turbulence, x, y); };
-	const auto noise = [&noises](float x, float y) { return NoiseTable::At(noises.plain, x, y); };
-	for (const bool flames : {false, true}) {
-		for (const WorldBlaze &b : blazes) {
-			if (b.tall * c.scale < 2) continue;
-			for (int piece = 0; piece < (flames ? kPieces : kPuffs); piece++) {
-				const Dice4 own = Dice(static_cast<float>(piece) * 7.3f + 1, b.phase * 91.7f);
-				const float lives = seconds * (flames ? 0.45f + 0.3f * own.x : 0.13f + 0.04f * own.x) + own.y + static_cast<float>(piece) / static_cast<float>(flames ? kPieces : kPuffs);
-				const float t = Fract(lives);
-				const Dice4 d = Dice(static_cast<float>(piece) + 17 * Floor(lives), b.phase * 57.3f);
-				const float x = b.x * c.scale, y = b.y * c.scale, tall = b.tall * c.scale;
-				if (flames && !piece) {
-					const float hw = tall * 0.95f, hh = tall * 0.85f, seed = b.phase * 60 + 3, cy = y + tall * 0.2f - hh;
-					c.Each(x - hw - sky.wind * tall * 0.8f, cy - hh, x + hw, cy + hh, [&](int px, int py, float mx, float my) {
-						const float ky = (my - cy) / hh, up = (1 - ky) * 0.5f;
-						float ax = (mx - x + sky.wind * tall * 0.4f * (1 - ky)) / hw;
-						if (std::fabs(ax) > 1) return;
-						ax += (noise(seed, up * 2.2f - seconds * 1.3f) - 0.5f) * 0.55f * up;
-						const float mound = 1 - ax * ax * (1.15f + 1.6f * up);
-						if (mound <= 0) return;
-						// As hot as it can be here, it would not be seen.
-						if (1.35f * Saturate(mound * 1.3f) + 0.42f * Saturate(mound) * Saturate(1 - up * 2.6f) - up * 0.88f <= 0.03f) return;
-						const float n = turbulence(ax * 3.1f + seed, up * 2.1f - seconds * 1.9f), fine = noise(ax * 9 - seed, up * 6 - seconds * 3.7f);
-						float heat = (n * 1.25f + fine * 0.22f - 0.12f) * Saturate(mound * 1.3f) + 0.42f * Saturate(mound) * Saturate(1 - up * 2.6f) - up * 0.88f;
-						heat *= Saturate((up - 0.13f * ax * ax) * 8) * Saturate(mound * 3);
-						const float a = Smooth(0.03f, 0.2f, heat);
-						if (a <= 0) return;
-						const Rgb hot = Mix(Mix(Rgb{0.75f, 0.1f, 0.01f}, Rgb{1, 0.45f, 0.06f}, Smooth(0.06f, 0.32f, heat)), Rgb{1, 0.86f, 0.42f}, Smooth(0.3f, 0.78f, heat));
-						c.Over(px, py, {hot.r * a, hot.g * a, hot.b * a}, a * 0.75f);
-					});
-					continue;
-				}
-				if (flames) {
-					if (c.scale < 0.45f) continue;
-					const float r = std::max((0.9f + 0.5f * d.y) * c.scale, 0.8f);
-					const float sx = x + ((d.x - 0.5f) * tall * 0.8f + std::sin(seconds * 3 + own.z * 40) * 7 * t * c.scale) - sky.wind * tall * 3.5f * t * t, sy = y - tall * (0.3f + (1.3f + 1.4f * d.z) * t);
-					const float strong = Saturate(t * 9) * (1 - t);
-					c.Each(sx - r, sy - r, sx + r, sy + r, [&](int px, int py, float mx, float my) {
-						const float ax = (mx - sx) / r, ay = (my - sy) / r, a = strong * Saturate(1.6f - 1.6f * (ax * ax + ay * ay));
-						c.Over(px, py, {a, (0.62f - 0.35f * t) * a, (0.18f - 0.12f * t) * a}, a * 0.3f);
-					});
-					continue;
-				}
-				const float r = tall * (0.42f + 0.75f * t) * (0.8f + 0.4f * d.y), up = tall * (2.6f + 1.8f * b.smoke);
-				const float sx = x + (d.x - 0.5f) * tall * (0.45f + 0.7f * t) + 5 * std::sin(seconds * 0.9f + own.z * 6.3f) * t * c.scale - sky.wind * tall * 5 * t * t;
-				const float sy = y - tall * 0.55f - up * t * (1 - 0.35f * sky.wind), near1 = std::pow(1 - t, 6.0f), grey = Mix(0.07f, 0.24f, t);
-				const Rgb color = {grey * sky.light[0] + 0.42f * near1, grey * sky.light[1] + 0.16f * near1, grey * sky.light[2] + 0.03f * near1};
-				const float thick = 0.86f * b.smoke * Saturate(t * 7) * std::pow(1 - t, 1.2f), seed = own.z * 50 + 3;
-				if (thick < 0.02f) continue;
-				// It is soft and covers the most: worked out for each four pixels.
-				const Canvas half = {nullptr, (c.w + 1) / 2, (c.h + 1) / 2, c.scale / 2};
-				half.Each((sx - r) / 2, (sy - r) / 2, (sx + r) / 2, (sy + r) / 2, [&](int px, int py, float mx, float my) {
-					const float ax = (mx * 2 - sx) / r, ay = (my * 2 - sy) / r, far2 = ax * ax + ay * ay;
-					if (far2 >= 1) return;
-					const float a = thick * (1 - Smooth(0.25f, 1, std::sqrt(far2))) * Saturate(0.25f + 1.25f * turbulence(ax * 1.6f + seed, ay * 1.6f + seed + seconds * 0.35f));
-					for (int y1 = py * 2; y1 < std::min(py * 2 + 2, c.h); y1++) {
-						for (int x1 = px * 2; x1 < std::min(px * 2 + 2, c.w); x1++) c.Over(x1, y1, {color.r * a, color.g * a, color.b * a}, a);
-					}
-				});
-			}
-		}
 	}
 }
 
@@ -418,7 +306,6 @@ void PaintSky(uint32_t *px, int w, int h, float scale, const WorldSky &sky, cons
 	Shade(c, sky, lightning.flash, things, t);
 	for (const Lit &l : windows) c.Over(l.x, l.y, l.color, l.a);
 	Flames(c, sky, things.lights, t);
-	Blazes(c, sky, things.blazes, t);
 	Falling(c, sky, lightning.flash, t);
 	if (lightning.bolt > 0) Bolt(c, lightning);
 }

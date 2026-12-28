@@ -50,7 +50,7 @@ enum ArtId {
 	kFort, kVillage, kTheirFort, kWheat, kCorn, kStubble, kOak, kElm, kMaple, kBush, kShrub, kRock, kSpring, kMyWalker, kTree3, kTree4, kTree5, kBush1, kBush4,
 	kMushrooms, kTomb, kMossWall, kOldTree, kPond, kDeer, kDeerLeft, kStones, kPebbles, kStoneWall, kStumps, kLogs, kMyRider, kHay, kMessage,
 	// Those of the night and the weather alone (PaintSkyOption), by the summer and under the snow.
-	kInn, kCottage, kBarn, kHearth, kSnowInn, kSnowCottage, kSnowBarn, kSnowVillage, kBareTree, kBareOak, kSnowBush, kGameFire, kArtCount
+	kInn, kCottage, kBarn, kHearth, kSnowInn, kSnowCottage, kSnowBarn, kSnowVillage, kBareTree, kBareOak, kSnowBush, kArtCount
 };
 
 const int kFirstSkyArt = kInn;
@@ -117,8 +117,6 @@ const ArtFile kArtFiles[kArtCount] = {
 	{"MapObjects", {"Tr1\\W\\Tr1_w"}, "Tr1\\W\\Tr1_shadow_w"},
 	{"MapObjects", {"Tr2\\W\\Tr2_w"}, "Tr2\\W\\Tr2_shadow_w"},
 	{"MapObjects", {"Bush02\\Bush02_w"}, "Bush02\\Bush02_shadow"},
-	// What the game lights where a building is hit.
-	{"Visuals", {"Fire\\Fire2"}},
 };
 
 struct Frame {
@@ -243,7 +241,7 @@ void LoadArts()
 	const std::string packs = winpath::GameDir() + "\\Packs\\";
 	auto arts = std::make_shared<Arts>();
 	GameFile pixels(winpath::GameDir() + "\\rle.mmp");
-	for (const char *name : {"Terrain", "Units", "Buildings", "MapObjects", "UI", "Visuals"}) {
+	for (const char *name : {"Terrain", "Units", "Buildings", "MapObjects", "UI"}) {
 		std::vector<PakEntry> entries;
 		const std::string path = packs + name + ".pak";
 		GameFile pak(path);
@@ -263,11 +261,6 @@ void LoadArts()
 				LogW("ui", "options: no previews of the night and the weather, %s of %s.pak cannot be read", kArtFiles[i].pieces[0], name);
 				arts->sky = false;
 			}
-		}
-		if (failed && strcmp(name, "Visuals") == 0) {
-			LogW("ui", "options: no previews of the night and the weather, %s of %s.pak cannot be read", failed, name);
-			arts->sky = false;
-			failed = nullptr;
 		}
 		if (failed) {
 			LogW("ui", "options: no previews, %s of %s.pak cannot be read", failed, name);
@@ -312,15 +305,6 @@ float Smooth(float from, float to, float v)
 {
 	const float t = std::clamp((v - from) / (to - from), 0.0f, 1.0f);
 	return t * t * (3 - 2 * t);
-}
-
-// A light of the colour `own` over `c`.
-uint32_t AddLight(uint32_t own, uint32_t c)
-{
-	const uint32_t left = 765 - ((own >> 16 & 255) + (own >> 8 & 255) + (own & 255));
-	uint32_t out = 0;
-	for (int shift = 0; shift < 24; shift += 8) out |= std::min(255u, (own >> shift & 255) + (c >> shift & 255) * left / 765) << shift;
-	return out;
 }
 
 // Soft noise from 0 to 1, a cell of it a unit wide.
@@ -401,10 +385,7 @@ struct Scene {
 		if (!a.shadows.empty()) Each(a.shadows[step % a.shadows.size()], ox, oy, [](uint32_t &c, int, size_t) { c = c >> 1 & 0x7f7f7f; });
 		for (const Piece &p : a.pieces) {
 			Each(p.frames[step % p.frames.size()], ox, oy, [&](uint32_t &c, int index, size_t where) {
-				const uint32_t own = SpriteColor(p.sheet, index, player);
-				// What shines lets through what is behind it as far as it is dark.
-				if (p.sheet.shines) c = AddLight(own, c);
-				else c = own;
+				c = SpriteColor(p.sheet, index, player);
 				if (shape) (*shape)[where] = 0xff000000u | shapeColor;
 			});
 		}
@@ -751,7 +732,7 @@ Kind KindOf(int id)
 	case kTrapMouse: return kTrap;
 	case kPauseInBackground: return kAway;
 	case kAlertFront: return kCalled;
-	case kDayNight: case kDayLength: case kWeatherEffects: case kWeather: case kWeatherOften: case kBurningBuildings: case kWeatherVolume: return kSky;
+	case kDayNight: case kDayLength: case kWeatherEffects: case kWeather: case kWeatherOften: case kWeatherVolume: return kSky;
 	case kVoiceMode: return kTalk;
 	case kVoiceEnemies: return kWho;
 	case kVoiceVolume: return kLoud;
@@ -1816,7 +1797,6 @@ SkyOption SkyOptionOf(int id)
 	case kWeatherEffects: return SkyOption::kEffects;
 	case kWeather: return SkyOption::kWeather;
 	case kWeatherOften: return SkyOption::kOften;
-	case kBurningBuildings: return SkyOption::kBurning;
 	default: return SkyOption::kVolume;
 	}
 }
@@ -1828,9 +1808,7 @@ const struct Home {
 	const char *name;
 	int x, y;
 } kHomes[] = {{kInn, kSnowInn, "Inn", 23, 41}, {kVillage, kSnowVillage, "RVillage", 66, 41}, {kBarn, kSnowBarn, "Rhouse03", 13, 92}, {kCottage, kSnowCottage, "Rhouse05", 90, 90}};
-const int kHamletVillage = 1, kHearthX = 45, kHearthY = 82;
-// Where its walls burn, from where the village stands, and how much.
-const SmokeSpot kBurns[] = {{-150, -60, 95, 0x51a7}, {30, -40, 80, 0x92c3}, {150, 40, 70, 0x3be5}};
+const int kHearthX = 45, kHearthY = 82;
 
 // What of the hamlet the box shows: all of it, or in a small one its middle, for the rain and the windows to be seen.
 struct HamletView {
@@ -1861,14 +1839,13 @@ void ShrinkPart(const std::vector<uint32_t> &px, int w, int h, const HamletView 
 	}
 }
 
-HamletView HamletViewFor(int outW, int outH, bool burns)
+HamletView HamletViewFor(int outW, int outH)
 {
 	HamletView v;
 	v.w = std::clamp(outW * 2, 680, kHamletW);
 	v.h = std::clamp(v.w * outH / outW, 1, kHamletH);
 	v.x = (kHamletW - v.w) * 80 / 100;
-	// Higher if it burns, for its flames to be whole.
-	v.y = (kHamletH - v.h) * (burns ? 40 : 75) / 100;
+	v.y = (kHamletH - v.h) * 75 / 100;
 	return v;
 }
 
@@ -1882,9 +1859,8 @@ void MakeHamlet(Arts &arts)
 	}
 }
 
-// The hamlet by day in outW x outH. What stands still is kept, and only what moves in it is drawn again at each of its steps. `burns`: 1, the game's own
-// fires; 2, the mod's, which go over it later.
-const std::vector<uint32_t> &Hamlet(const Arts &arts, const HamletView &view, int outW, int outH, bool snowy, int burns)
+// The hamlet by day in outW x outH. What stands still is kept, and only what moves in it is drawn again at each of its steps.
+const std::vector<uint32_t> &Hamlet(const Arts &arts, const HamletView &view, int outW, int outH, bool snowy)
 {
 	struct Still {
 		std::vector<int> made;
@@ -1895,7 +1871,7 @@ const std::vector<uint32_t> &Hamlet(const Arts &arts, const HamletView &view, in
 	static Scene s(arts, kHamletW, kHamletH);
 	static int shownSnowy = -1, madeAt = 0;
 	Still &still = stills[snowy];
-	const std::vector<int> now = {outW, outH, burns};
+	const std::vector<int> now = {outW, outH};
 	const int frame = static_cast<int>(GetTickCount() / 110);
 	const auto x = [&](int percent) { return kHamletW * percent / 100; };
 	const auto y = [&](int percent) { return kHamletH * percent / 100; };
@@ -1908,11 +1884,7 @@ const std::vector<uint32_t> &Hamlet(const Arts &arts, const HamletView &view, in
 			int x, y;
 		} kTrees[] = {{kElm, kBareTree, 4, 13}, {kOak, kBareOak, 43, 12}, {kMaple, kBareTree, 92, 14}, {kElm, kBareOak, 100, 40}, {kShrub, kSnowBush, 44, 40}};
 		for (const auto &t : kTrees) all.Stand(snowy ? t.snowy : t.id, x(t.x), y(t.y), 0, t.x / 9);
-		for (int i = 0; i < static_cast<int>(std::size(kHomes)); i++) {
-			const Home &home = kHomes[i];
-			// Hit, it has its first holes.
-			all.Stand(snowy ? home.snowy : home.id, x(home.x), y(home.y), 0xc03028, burns && i == kHamletVillage ? 1 : 0);
-		}
+		for (const Home &home : kHomes) all.Stand(snowy ? home.snowy : home.id, x(home.x), y(home.y), 0xc03028);
 		all.Stand(kHearth, hx, hy);
 		still.px = std::move(all.px);
 		still.out.assign(static_cast<size_t>(outW) * outH, 0);
@@ -1943,16 +1915,11 @@ const std::vector<uint32_t> &Hamlet(const Arts &arts, const HamletView &view, in
 		s.Stand(kMySoldier, hx + 70, hy - 6, 0xc03028, frame + 9);
 		s.Stand(kMySoldier, hx - 26, hy + 50, 0xc03028, frame + 13);
 	});
-	if (burns != 1) return still.out;
-	for (const SmokeSpot &b : kBurns) {
-		const int bx = x(kHomes[kHamletVillage].x) + static_cast<int>(b.x), by = y(kHomes[kHamletVillage].y) + static_cast<int>(b.y);
-		redraw({bx - 50, by - 95, bx + 50, by + 10}, [&] { s.Stand(kGameFire, bx, by, 0, frame / 2 + static_cast<int>(b.dice % 8)); });
-	}
 	return still.out;
 }
 
-// Its lights at that moment: the windows, the torches of the village, the hearth and, if it burns, its fires.
-SkyThings HamletLights(const Arts &arts, const HamletView &view, const SkyShow &show, bool burns)
+// Its lights at that moment: the windows, the torches of the village, and the hearth.
+SkyThings HamletLights(const Arts &arts, const HamletView &view, const SkyShow &show)
 {
 	SkyThings things;
 	// One with which all its windows are lit most of the night.
@@ -1971,10 +1938,6 @@ SkyThings HamletLights(const Arts &arts, const HamletView &view, const SkyShow &
 		const SpriteCell &c = art.pieces[0].frames[0].cell;
 		const float left = x + static_cast<float>(art.x + c.x), top = y + static_cast<float>(art.y + c.y);
 		AddNightFires({Fire::kVillage, 0, x, y, left, left + static_cast<float>(c.w), top + static_cast<float>(c.h), 0x2f91c4d3}, things.lights);
-		if (!burns) continue;
-		std::vector<SmokeSpot> spots;
-		for (const SmokeSpot &b : kBurns) spots.push_back({x + b.x, y + b.y, b.strength, b.dice * 2654435761u});
-		AddBlazes(spots, things.blazes, things.blazeLights);
 	}
 	AddNightFires({Fire::kCamp, 0, static_cast<float>(kHamletW * kHearthX / 100 - view.x), static_cast<float>(kHamletH * kHearthY / 100 - view.y), 0, 0, 0, 0x71b3a2c5}, things.lights);
 	return things;
@@ -2028,13 +1991,12 @@ void PaintSkyOption(Painter &p, int x, int y, int w, int h, const Arts &arts, in
 	const RECT dots = p.R(x, y, w, h);
 	int outW = std::max(1, static_cast<int>(dots.right - dots.left)), outH = std::max(1, static_cast<int>(dots.bottom - dots.top));
 	while (outW >= 800) outW /= 2, outH = std::max(1, outH / 2);
-	const int burns = option != SkyOption::kBurning ? 0 : On(v, kBurningBuildings) ? 2 : 1;
 	static std::vector<uint32_t> px;
-	const HamletView view = HamletViewFor(outW, outH, burns != 0);
-	px = Hamlet(arts, view, outW, outH, show.snowy, burns);
+	const HamletView view = HamletViewFor(outW, outH);
+	px = Hamlet(arts, view, outW, outH, show.snowy);
 	// One for all of them: whatever is looked at, no flash comes too soon after another.
 	static Lightning lightning;
-	PaintSky(px.data(), outW, outH, static_cast<float>(outW) / static_cast<float>(view.w), show.sky, lightning.Step(show.sky.strike, seconds * 1000), HamletLights(arts, view, show, burns == 2), seconds);
+	PaintSky(px.data(), outW, outH, static_cast<float>(outW) / static_cast<float>(view.w), show.sky, lightning.Step(show.sky.strike, seconds * 1000), HamletLights(arts, view, show), seconds);
 	p.Image(x, y, w, h, px.data(), outW, outH);
 	if (show.along >= 0) PaintSkyBar(p, x, y + full - kSkyBarH, w, option, choice, show.along);
 	if (option == SkyOption::kVolume) PaintSkyVolume(p, x, y, w, h, std::clamp(Number(v.scrolls, kWeatherVolume, 60), 0, 100));

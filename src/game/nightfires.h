@@ -41,23 +41,3 @@ struct FireSpot {
 };
 // Adds its lights, while there is room for them.
 void AddNightFires(const FireSpot &spot, std::vector<WorldLight> &out);
-
-// Where a building is hit the game lights a fire (CVXFireSmoke): each blow feeds it, up to kSmokeStanding while the building stands and to kSmokeStrongest at
-// most, and it dies out by itself in some seconds. Here it is drawn anew, by day and by night: one of them in projected pixels, with a number of its own.
-constexpr int kSmokeStanding = 60, kSmokeStrongest = 95;
-struct SmokeSpot {
-	float x = 0, y = 0;
-	int strength = 0;
-	uint32_t dice = 0;
-};
-// A fire (app/shaders/blaze.hlsl): how tall its flames are, in projected pixels, how thick its smoke is, 0 to 1, and where in its flicker it is.
-struct WorldBlaze {
-	float x = 0, y = 0;
-	float tall = 0, smoke = 0;
-	float phase = 0;
-};
-constexpr size_t kMostBlazes = 256;
-// The fires of those points and the light they throw; of too many, those of the strongest. `spots` is left in any order.
-void AddBlazes(std::vector<SmokeSpot> &spots, std::vector<WorldBlaze> &out, std::vector<WorldLight> &lights);
-// How much of them is heard, 0 to 1, by who looks at `view` (projected left, top, right, bottom) from `z`: from afar, less.
-float BlazeHeard(const std::vector<WorldBlaze> &blazes, const float view[4], float z);

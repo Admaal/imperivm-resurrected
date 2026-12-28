@@ -71,9 +71,9 @@ template <class T> void SafeRelease(T *&p)
 struct Resources {
 	bool tried = false, ok = false;
 	ID3D11Device *dev = nullptr;
-	ID3D11VertexShader *quadVs = nullptr, *stripVs = nullptr, *spriteVs = nullptr, *seenVs = nullptr, *fogVs = nullptr, *routeVs = nullptr, *dotVs = nullptr, *zoneVs = nullptr, *armyVs = nullptr, *closeVs = nullptr, *foamVs = nullptr, *lightVs = nullptr, *shadeVs = nullptr, *weatherVs = nullptr, *boltVs = nullptr, *blazeVs = nullptr;
-	ID3D11PixelShader *quadPs = nullptr, *stripPs = nullptr, *spritePs = nullptr, *seenPs = nullptr, *fogPs = nullptr, *routePs = nullptr, *dotPs = nullptr, *zonePs = nullptr, *armyPs = nullptr, *closePs = nullptr, *foamPs = nullptr, *lightPs = nullptr, *shadePs = nullptr, *weatherPs = nullptr, *boltPs = nullptr, *blazePs = nullptr;
-	ID3D11InputLayout *stripLayout = nullptr, *spriteLayout = nullptr, *seenLayout = nullptr, *routeLayout = nullptr, *zoneLayout = nullptr, *foamLayout = nullptr, *lightLayout = nullptr, *blazeLayout = nullptr;
+	ID3D11VertexShader *quadVs = nullptr, *stripVs = nullptr, *spriteVs = nullptr, *seenVs = nullptr, *fogVs = nullptr, *routeVs = nullptr, *dotVs = nullptr, *zoneVs = nullptr, *armyVs = nullptr, *closeVs = nullptr, *foamVs = nullptr, *lightVs = nullptr, *shadeVs = nullptr, *weatherVs = nullptr, *boltVs = nullptr;
+	ID3D11PixelShader *quadPs = nullptr, *stripPs = nullptr, *spritePs = nullptr, *seenPs = nullptr, *fogPs = nullptr, *routePs = nullptr, *dotPs = nullptr, *zonePs = nullptr, *armyPs = nullptr, *closePs = nullptr, *foamPs = nullptr, *lightPs = nullptr, *shadePs = nullptr, *weatherPs = nullptr, *boltPs = nullptr;
+	ID3D11InputLayout *stripLayout = nullptr, *spriteLayout = nullptr, *seenLayout = nullptr, *routeLayout = nullptr, *zoneLayout = nullptr, *foamLayout = nullptr, *lightLayout = nullptr;
 	ID3D11Buffer *quadCb = nullptr, *spriteCb = nullptr, *seenCb = nullptr, *fogCb = nullptr, *ownedCb = nullptr;
 	ID3D11RasterizerState *scissor = nullptr;
 	ID3D11BlendState *premultiplied = nullptr, *brightest = nullptr, *multiply = nullptr, *add = nullptr, *join = nullptr, *twice = nullptr;
@@ -157,10 +157,6 @@ struct Resources {
 	int lightW = 0, lightH = 0;
 	ID3D11Buffer *lights = nullptr;
 	UINT lightRoom = 0, lightCount = 0;
-	// The fires of the buildings that are hit and their light.
-	ID3D11Buffer *blazes = nullptr, *blazeLights = nullptr;
-	ID3D11ShaderResourceView *noiseSrv = nullptr;
-	UINT blazeRoom = 0, blazeCount = 0, blazeLightRoom = 0, blazeLightCount = 0;
 	float fogX0 = 0, fogY0 = 0, fogCell = 1;
 	// The match the textures above are of (game/worldzoom.h's WorldZoomMatchSerial).
 	uint64_t match = 0;
@@ -180,11 +176,6 @@ const size_t kPicturesAFrame = static_cast<size_t>(12) << 20;
 const size_t kAtlasArrayBytes = static_cast<size_t>(kWorldAtlasSide) * kWorldAtlasSide * kWorldAtlasArrayPages;
 // What is out of sight is this dark.
 const float kOutOfSight = 0.5f;
-// The pieces of the flames of each fire, and of its smoke (kPieces of shaders/blaze.hlsl), and how much of its light is seen by day.
-const UINT kBlazePieces = 10;
-// The side of the noise the fires are made of, and its cells a side (kNoiseCells of shaders/blaze.hlsl).
-const int kNoiseSide = 128, kNoiseCells = 8;
-const float kBlazeByDay = 0.4f;
 // The light of the hour is soft: it is drawn this many times smaller.
 const int kLightShrink = 4;
 // Where the sprites' shader reads it, after the palettes and the atlas.
@@ -295,9 +286,7 @@ void ReleaseMatch()
 	ReleaseShapes();
 	ReleaseLight();
 	SafeRelease(g.lights);
-	SafeRelease(g.blazes);
-	SafeRelease(g.blazeLights);
-	g.lightRoom = g.lightCount = g.blazeRoom = g.blazeCount = g.blazeLightRoom = g.blazeLightCount = 0;
+	g.lightRoom = g.lightCount = 0;
 	SafeRelease(g.zones);
 	SafeRelease(g.armies);
 	SafeRelease(g.outlines);
@@ -338,8 +327,6 @@ void ReleaseAll()
 	SafeRelease(g.point);
 	SafeRelease(g.linear);
 	SafeRelease(g.twice);
-	SafeRelease(g.join);
-	SafeRelease(g.noiseSrv);
 	SafeRelease(g.add);
 	SafeRelease(g.multiply);
 	SafeRelease(g.brightest);
@@ -350,7 +337,6 @@ void ReleaseAll()
 	SafeRelease(g.seenCb);
 	SafeRelease(g.spriteCb);
 	SafeRelease(g.quadCb);
-	SafeRelease(g.blazeLayout);
 	SafeRelease(g.lightLayout);
 	SafeRelease(g.foamLayout);
 	SafeRelease(g.zoneLayout);
@@ -358,7 +344,6 @@ void ReleaseAll()
 	SafeRelease(g.seenLayout);
 	SafeRelease(g.spriteLayout);
 	SafeRelease(g.stripLayout);
-	SafeRelease(g.blazePs);
 	SafeRelease(g.boltPs);
 	SafeRelease(g.weatherPs);
 	SafeRelease(g.shadePs);
@@ -374,7 +359,6 @@ void ReleaseAll()
 	SafeRelease(g.spritePs);
 	SafeRelease(g.stripPs);
 	SafeRelease(g.quadPs);
-	SafeRelease(g.blazeVs);
 	SafeRelease(g.boltVs);
 	SafeRelease(g.weatherVs);
 	SafeRelease(g.shadeVs);
@@ -402,44 +386,6 @@ bool MakeConstants(ID3D11Device *dev, UINT bytes, ID3D11Buffer *&cb)
 	return SUCCEEDED(dev->CreateBuffer(&cbd, nullptr, &cb));
 }
 
-// Noise that repeats: three sizes of it together (red) and the biggest alone (green).
-bool MakeNoise(ID3D11Device *dev)
-{
-	const auto dice = [](int x, int y, int cells) {
-		uint32_t h = static_cast<uint32_t>((x % cells) + (y % cells) * cells + cells * 7919) * 2654435761u;
-		h = (h ^ h >> 15) * 2246822519u;
-		return static_cast<float>((h ^ h >> 13) & 0xffff) / 65535;
-	};
-	const auto noise = [&](int x, int y, int cells) {
-		const int cell = kNoiseSide / cells, cx = x / cell, cy = y / cell;
-		float fx = static_cast<float>(x % cell) / static_cast<float>(cell), fy = static_cast<float>(y % cell) / static_cast<float>(cell);
-		fx *= fx * (3 - 2 * fx);
-		fy *= fy * (3 - 2 * fy);
-		const float top = dice(cx, cy, cells) * (1 - fx) + dice(cx + 1, cy, cells) * fx;
-		return top * (1 - fy) + (dice(cx, cy + 1, cells) * (1 - fx) + dice(cx + 1, cy + 1, cells) * fx) * fy;
-	};
-	std::vector<uint8_t> texels;
-	texels.reserve(static_cast<size_t>(kNoiseSide) * kNoiseSide * 2);
-	for (int i = 0; i < kNoiseSide * kNoiseSide; i++) {
-		const int x = i % kNoiseSide, y = i / kNoiseSide;
-		const float big = noise(x, y, kNoiseCells);
-		texels.push_back(static_cast<uint8_t>(255 * (0.55f * big + 0.29f * noise(x, y, 2 * kNoiseCells) + 0.16f * noise(x, y, 4 * kNoiseCells))));
-		texels.push_back(static_cast<uint8_t>(255 * big));
-	}
-	D3D11_TEXTURE2D_DESC td = {};
-	td.Width = td.Height = kNoiseSide;
-	td.MipLevels = td.ArraySize = 1;
-	td.Format = DXGI_FORMAT_R8G8_UNORM;
-	td.SampleDesc.Count = 1;
-	td.Usage = D3D11_USAGE_IMMUTABLE;
-	td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	const D3D11_SUBRESOURCE_DATA data = {texels.data(), kNoiseSide * 2, 0};
-	ID3D11Texture2D *texture = nullptr;
-	const bool ok = SUCCEEDED(dev->CreateTexture2D(&td, &data, &texture)) && SUCCEEDED(dev->CreateShaderResourceView(texture, nullptr, &g.noiseSrv));
-	SafeRelease(texture);
-	return ok;
-}
-
 bool Create(ID3D11Device *dev)
 {
 	const struct {
@@ -462,7 +408,6 @@ bool Create(ID3D11Device *dev)
 		{Shader::kShade, &g.shadeVs, &g.shadePs},
 		{Shader::kWeather, &g.weatherVs, &g.weatherPs},
 		{Shader::kBolt, &g.boltVs, &g.boltPs},
-		{Shader::kBlaze, &g.blazeVs, &g.blazePs},
 	};
 	bool ok = true;
 	for (const auto &s : shaders) {
@@ -501,14 +446,6 @@ bool Create(ID3D11Device *dev)
 		{"PHASE", 0, DXGI_FORMAT_R32_FLOAT, 0, 20, D3D11_INPUT_PER_INSTANCE_DATA, 1},
 	};
 	layout(light, 5, Shader::kLight, &g.lightLayout);
-	static_assert(sizeof(WorldBlaze) == 20, "the presenter reads 20 bytes a fire");
-	const D3D11_INPUT_ELEMENT_DESC blaze[] = {
-		{"AT", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, kBlazePieces},
-		{"TALL", 0, DXGI_FORMAT_R32_FLOAT, 0, 8, D3D11_INPUT_PER_INSTANCE_DATA, kBlazePieces},
-		{"SMOKE", 0, DXGI_FORMAT_R32_FLOAT, 0, 12, D3D11_INPUT_PER_INSTANCE_DATA, kBlazePieces},
-		{"PHASE", 0, DXGI_FORMAT_R32_FLOAT, 0, 16, D3D11_INPUT_PER_INSTANCE_DATA, kBlazePieces},
-	};
-	layout(blaze, 4, Shader::kBlaze, &g.blazeLayout);
 	const D3D11_INPUT_ELEMENT_DESC viewer[] = {{"VIEWER", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1}};
 	const D3D11_INPUT_ELEMENT_DESC route[] = {
 		{"ENDS", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -559,9 +496,6 @@ bool Create(ID3D11Device *dev)
 	ok = ok && SUCCEEDED(dev->CreateBlendState(&bd, &g.multiply));
 	rt.SrcBlend = rt.DestBlend = rt.SrcBlendAlpha = rt.DestBlendAlpha = D3D11_BLEND_ONE;
 	ok = ok && SUCCEEDED(dev->CreateBlendState(&bd, &g.add));
-	// Lights that come together and keep their colour: they get to white, never past it.
-	rt.DestBlend = D3D11_BLEND_INV_SRC_COLOR;
-	ok = ok && SUCCEEDED(dev->CreateBlendState(&bd, &g.join));
 	// Twice what is there by what is drawn.
 	rt.SrcBlend = D3D11_BLEND_DEST_COLOR;
 	rt.DestBlend = D3D11_BLEND_SRC_COLOR;
@@ -580,7 +514,6 @@ bool Create(ID3D11Device *dev)
 	ok = ok && SUCCEEDED(dev->CreateSamplerState(&smp, &g.tiledPoint));
 	smp.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
 	ok = ok && SUCCEEDED(dev->CreateSamplerState(&smp, &g.tiled));
-	ok = ok && MakeNoise(dev);
 	if (!ok) ReleaseAll();
 	return ok;
 }
@@ -1107,7 +1040,7 @@ void PrepareFrame(ID3D11DeviceContext *ctx, const WorldFrame &frame, const World
 		if (!FillInstances(ctx, g.landInstances, g.landRoom, frame.land.data(), frame.land.size(), sizeof(WorldLandStrip), g.landCount)) g.landCount = 0;
 	}
 	if (!scene) {
-		g.spriteCount = g.viewerCount = g.zoneCount = g.armyCount = g.outlineCount = g.lightCount = g.blazeCount = g.blazeLightCount = 0;
+		g.spriteCount = g.viewerCount = g.zoneCount = g.armyCount = g.outlineCount = g.lightCount = 0;
 		g.sceneSerial = 0;
 		return;
 	}
@@ -1122,9 +1055,6 @@ void PrepareFrame(ID3D11DeviceContext *ctx, const WorldFrame &frame, const World
 	if (!FillInstances(ctx, g.outlines, g.outlineRoom, scene->outlines.data(), scene->outlines.size(), sizeof(WorldSprite), g.outlineCount))
 		g.outlineCount = 0;
 	if (!FillInstances(ctx, g.lights, g.lightRoom, scene->lights.data(), scene->lights.size(), sizeof(WorldLight), g.lightCount)) g.lightCount = 0;
-	if (!FillInstances(ctx, g.blazes, g.blazeRoom, scene->blazes.data(), scene->blazes.size(), sizeof(WorldBlaze), g.blazeCount)) g.blazeCount = 0;
-	if (!FillInstances(ctx, g.blazeLights, g.blazeLightRoom, scene->blazeLights.data(), scene->blazeLights.size(), sizeof(WorldLight), g.blazeLightCount))
-		g.blazeLightCount = 0;
 	UpdateExplored(ctx, scene->explored.get(), frame.fogShaded);
 }
 
@@ -1319,47 +1249,12 @@ void DrawFires(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCam
 // How much of the weather is seen from this far.
 float WeatherSeen(const WorldCamSample &cam) { return 1 - ShownAt(cam.Far(), kWeatherWholeZ, kWeatherFromZ); }
 
-// The fires of the buildings that are hit over the world: their smoke and, before it, their flames.
-void DrawBlazes(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const WorldSky &sky, float seconds)
-{
-	if (!g.blazeCount) return;
-	SpriteConstants c = {};
-	CameraConstant(c.cam, t, cam, false);
-	c.ndc[0] = 2.0f / t.bbW;
-	c.ndc[1] = -2.0f / t.bbH;
-	c.ndc[2] = -1.0f;
-	c.ndc[3] = 1.0f;
-	c.look[0] = t.brightness;
-	c.look[1] = seconds;
-	c.look[3] = sky.wind;
-	std::copy(sky.light, sky.light + 3, c.army);
-	const UINT stride = sizeof(WorldBlaze), offset = 0;
-	ctx->IASetInputLayout(g.blazeLayout);
-	ctx->IASetVertexBuffers(0, 1, &g.blazes, &stride, &offset);
-	ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-	ctx->VSSetShader(g.blazeVs, nullptr, 0);
-	ctx->PSSetShader(g.blazePs, nullptr, 0);
-	ctx->PSSetShaderResources(0, 1, &g.noiseSrv);
-	ctx->PSSetSamplers(0, 1, &g.tiled);
-	ctx->VSSetConstantBuffers(0, 1, &g.spriteCb);
-	ctx->PSSetConstantBuffers(0, 1, &g.spriteCb);
-	ctx->OMSetBlendState(g.premultiplied, nullptr, 0xffffffffu);
-	for (float flames : {0.0f, 1.0f}) {
-		c.look[2] = flames;
-		if (SetConstants(ctx, g.spriteCb, &c, sizeof(c))) ctx->DrawInstanced(4, g.blazeCount * kBlazePieces, 0, 0);
-	}
-	ID3D11Buffer *nothing = nullptr;
-	const UINT zero = 0;
-	ctx->IASetVertexBuffers(0, 1, &nothing, &zero, &zero);
-	ctx->IASetInputLayout(nullptr);
-}
-
 // The light of the hour, with what the fires add to it, into its own picture (half of it, as shaders/light.hlsl says). False when the world is drawn as by day. It leaves the
 // picture as the target.
 bool DrawLight(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const WorldSky &sky, float seconds)
 {
 	const float flash = t.lightning.flash * WeatherSeen(cam);
-	if (!sky.Shades() && flash <= 0 && !g.blazeLightCount) return false;
+	if (!sky.Shades() && flash <= 0) return false;
 	WorldGpuTarget shrunk = t;
 	shrunk.bbW = std::max(1, t.bbW / kLightShrink);
 	shrunk.bbH = std::max(1, t.bbH / kLightShrink);
@@ -1378,7 +1273,6 @@ bool DrawLight(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCam
 	ctx->RSSetViewports(1, &vp);
 	ctx->RSSetState(nullptr);
 	DrawFires(ctx, shrunk, cam, sky, seconds, g.lights, g.lightCount, sky.night, false, g.add);
-	DrawFires(ctx, shrunk, cam, sky, seconds, g.blazeLights, g.blazeLightCount, kBlazeByDay + (1 - kBlazeByDay) * sky.night, false, g.join);
 	return true;
 }
 
@@ -2332,7 +2226,6 @@ bool WorldGpuDraw(ID3D11Device *dev, ID3D11DeviceContext *ctx, const WorldGpuTar
 		if (scene && scene->epoch == g.epoch) DrawInstances(ctx, t, cam, crisp, g.sprites, g.spriteCount, true, shown.back, 0, nullptr, 1, lit);
 		if (scene && scene->epoch == g.epoch) {
 			if (lit) DrawFires(ctx, t, cam, frame.sky, seconds, g.lights, g.lightCount, frame.sky.night, true, g.premultiplied);
-			DrawBlazes(ctx, t, cam, frame.sky, seconds);
 		}
 		DrawWeather(ctx, t, cam, crisp, frame.sky, seconds);
 		DrawBolt(ctx, t, cam, frame.map);

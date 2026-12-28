@@ -183,10 +183,6 @@ void flashes_apart()
 
 void the_rest()
 {
-	const SkyShow fire = ShowSky(SkyOption::kBurning, SkyChoice(), 3);
-	CHECK(!fire.sky.Falls());
-	// Dark enough for its light to be seen, and not so much that the smoke is not.
-	CHECK(fire.sky.night > 0.2f && fire.sky.night < 1);
 	const Seen heard = Watch(SkyOption::kVolume, SkyChoice(), 20);
 	CHECK(heard.night0 == 1 && heard.rain == 1 && !heard.strikes);
 }

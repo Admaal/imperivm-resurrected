@@ -120,29 +120,6 @@ void rain_and_snow_move()
 	CHECK(Picture().Paint(half).Differ(Picture().Paint(still)) < Picture().Paint(Falls(kWeatherRain)).Differ(Picture().Paint(still)));
 }
 
-// How high over (160, 150) the fire of this strength is brighter than what was there.
-int Tall(int strength)
-{
-	SkyThings things;
-	std::vector<SmokeSpot> spots = {{160, 150, strength, 77}};
-	AddBlazes(spots, things.blazes, things.blazeLights);
-	const Picture lit = Picture(0x202020).Paint(Night(), things);
-	int top = 150;
-	for (int y = 0; y < 150; y++) {
-		for (int x = 120; x < 200; x++) {
-			if (Bright(lit.At(x, y)) > 380) top = std::min(top, y);
-		}
-	}
-	return 150 - top;
-}
-
-void blaze_is_taller()
-{
-	CHECK(Tall(95) > 25);
-	CHECK(Tall(95) > Tall(15));
-	CHECK(Tall(95) < 130);
-}
-
 void a_flash_lights_it_all()
 {
 	LightningNow l;
@@ -174,8 +151,6 @@ void tiny_boxes()
 	window.light = 1;
 	things.windows = {window};
 	AddNightFires({Fire::kVillage, 0, 1, 1, -3000, 3000, 2, 7}, things.lights);
-	std::vector<SmokeSpot> spots = {{0, 0, 95, 77}, {-900, 5000, 95, 78}};
-	AddBlazes(spots, things.blazes, things.blazeLights);
 	for (int w : {0, 1, 2, 7}) {
 		for (int h : {0, 1, 3, 9}) {
 			for (float scale : {0.05f, 1.0f, 3.0f}) {
@@ -196,7 +171,6 @@ int main()
 	night_darkens();
 	windows_only_in_their_opening();
 	rain_and_snow_move();
-	blaze_is_taller();
 	a_flash_lights_it_all();
 	tiny_boxes();
 	return test::Summary("skypaint");

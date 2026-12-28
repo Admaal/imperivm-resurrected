@@ -12,8 +12,6 @@ float RainGain(float rain, int volume);
 float WindGain(float wind, int volume);
 // The crickets, 0 to 1 of `night`: they sing when nothing falls and hardly any wind blows, and not over the land under snow (`white`, 0 to 1).
 float CricketGain(float night, float falls, float wind, float white, int volume);
-// The crackle of the fires that are seen, 0 to 1 (BlazeHeard of game/nightfires.h).
-float FireGain(float heard, int volume);
 
 // Two recordings for two speakers, one sample of each after the other, made one that goes round: each fades into the other along `seam` samples, and
 // both are as loud as `loudness` on average.

@@ -9,7 +9,7 @@
 // What the previews of the options of the night and the weather show at each moment (ui/optionpreview.cpp): the sky of a match (SkyAt), with
 // its clock going as fast as each option needs to be understood.
 
-enum class SkyOption { kDayNight, kDayLength, kEffects, kWeather, kOften, kBurning, kVolume };
+enum class SkyOption { kDayNight, kDayLength, kEffects, kWeather, kOften, kVolume };
 
 // The options as they are set.
 struct SkyChoice {

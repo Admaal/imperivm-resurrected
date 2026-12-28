@@ -3,13 +3,12 @@
 // Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
 #include "core/rlesprite.h"
 
-#include <algorithm>
 #include <cstring>
 
 namespace {
-const uint32_t kModePalette = 1, kModePlayer = 2, kModeShadow = 4, kModeShines = 5;
-// How a picture keeps its pixels: a byte each, two with their colour, or none, as only its shape matters.
-const uint16_t kOneByte = 1, kColors = 3, kMask = 7;
+const uint32_t kModePalette = 1, kModePlayer = 2, kModeShadow = 4;
+// How a picture keeps its pixels: a byte each, or none, as only its shape matters.
+const uint16_t kOneByte = 1, kMask = 7;
 const int kMaxSide = 4096;
 const size_t kCellHead = 30;
 
@@ -45,11 +44,10 @@ bool ParseSpriteSheet(const uint8_t *data, size_t size, SpriteSheet &out)
 	const uint32_t mode = in.Get<uint32_t>();
 	in.Skip(8);
 	const uint32_t cols = in.Get<uint32_t>(), rows = in.Get<uint32_t>();
-	if (!in.ok || (mode != kModePalette && mode != kModePlayer && mode != kModeShadow && mode != kModeShines) || !cols || !rows || cols > 64 || rows > 1024) return false;
+	if (!in.ok || (mode != kModePalette && mode != kModePlayer && mode != kModeShadow) || !cols || !rows || cols > 64 || rows > 1024) return false;
 	out.cols = static_cast<int>(cols);
 	out.rows = static_cast<int>(rows);
 	out.playerColor = mode == kModePlayer;
-	out.shines = mode == kModeShines;
 	out.cells.resize(static_cast<size_t>(cols) * rows);
 	for (SpriteCell &c : out.cells) {
 		const int32_t x0 = in.Get<int32_t>(), y0 = in.Get<int32_t>(), x1 = in.Get<int32_t>(), y1 = in.Get<int32_t>();
@@ -68,8 +66,7 @@ bool ParseSpriteSheet(const uint8_t *data, size_t size, SpriteSheet &out)
 		c.wideRows = in.Get<uint32_t>() != 0;
 		in.Skip(4);
 		c.mask = format == kMask;
-		c.colors = format == kColors;
-		if ((out.shines ? !c.colors : format != kOneByte && format != kMask) || c.w <= 0 || c.h <= 0 || c.w > kMaxSide || c.h > kMaxSide) return false;
+		if ((format != kOneByte && format != kMask) || c.w <= 0 || c.h <= 0 || c.w > kMaxSide || c.h > kMaxSide) return false;
 		if (size - in.at >= 8 && memcmp(data + in.at, "pamm", 4) == 0) {
 			in.Skip(4);
 			c.offset = in.Get<uint32_t>();
@@ -102,11 +99,10 @@ bool DecodeSprite(const SpriteCell &cell, const uint8_t *data, size_t size, Spri
 			const int skip = data[at], count = data[at + 1];
 			at += 2;
 			x += skip;
-			const int kept = cell.mask ? 0 : cell.colors ? 2 * count : count;
+			const int kept = cell.mask ? 0 : count;
 			if (at + kept > size || (!skip && !count)) return false;
 			for (int k = 0; k < count; k++, x++) {
-				if (x >= cell.w) continue;
-				out.index[static_cast<size_t>(y) * cell.w + x] = static_cast<int16_t>(cell.mask ? 0 : cell.colors ? (data[at + 2 * k] | data[at + 2 * k + 1] << 8) & 0x7fff : data[at + k]);
+				if (x < cell.w) out.index[static_cast<size_t>(y) * cell.w + x] = cell.mask ? 0 : data[at + k];
 			}
 			at += kept;
 		}
@@ -116,10 +112,6 @@ bool DecodeSprite(const SpriteCell &cell, const uint8_t *data, size_t size, Spri
 
 uint32_t SpriteColor(const SpriteSheet &sheet, int index, uint32_t player)
 {
-	if (sheet.shines) {
-		const uint32_t c = static_cast<uint32_t>(std::max(index, 0));
-		return (c >> 10 & 31) * 255 / 31 << 16 | (c >> 5 & 31) * 255 / 31 << 8 | (c & 31) * 255 / 31;
-	}
 	if (sheet.playerColor && index < 64) {
 		// The entry is the shade's brightness (its upper three bits) and how much of the colour it keeps (the lower three).
 		const float light = 0.25f + 0.75f * static_cast<float>(index >> 3) / 7, keep = static_cast<float>(index & 7) / 7;
