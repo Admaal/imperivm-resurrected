@@ -60,6 +60,10 @@ const BuiltinText kPatches[] = {
 		"\t\t\telse if (level < 12 && EnvReadString(.player, \"TridentWarrierExp1\") == \"researched\") level = 12;\n"
 		"\t\t}\n",
 		"2beedbd677309454d1915cc385dc7958d3873fb2e8ce03bf1def130ef2917ac2"},
+	{"data/subai/enchantress_advance.vs",
+		"@before .AddCommand(true, \"advance\", pt);\n"
+		"\tSleep(17);\n",
+		"41b8f8b0220f67e2d3e3f8cbacc5d50259d6dfd4f13335c7abaaa52a7f2a4419"},
 	{"data/subai/hero_detach_behavior.vs",
 		"@replace if( distance > nDetachDistance ) {\n"
 		"\t\t\t\t\t// A shut gate of their own stronghold between them: it stays in the army, and goes in when it can.\n"

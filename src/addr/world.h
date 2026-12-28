@@ -119,6 +119,8 @@ inline constexpr uintptr_t kConquestFindTerritory = 0x00500fd0;
 inline constexpr uintptr_t kConquestIsAttackable = 0x00501030;
 inline constexpr uintptr_t kCalcAttackOutcome = 0x0050ff30;
 inline constexpr uintptr_t kResolveAttack = 0x00511550;
+// In Druid::FindUnitBelowILevel (00512360): where it leaves a unit that cannot be taught, past the answer that there is none.
+inline constexpr uintptr_t kTeachTargetSkipJump = 0x00512414;
 inline constexpr uintptr_t kProcessDeath = 0x005141b0;
 inline constexpr uintptr_t kIsExplored = 0x00515950;
 // CVXMapObj::DestroyWithVisual (__fastcall object): ends its threads, frees its visual and the object.

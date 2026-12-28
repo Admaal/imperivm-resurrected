@@ -96,6 +96,23 @@ void SellsFoodOncePerRoundInTheGameIberianTactic()
 	CHECK_EQ(data, before + "\t\tif" + sell + between + "\t\tif" + sell);
 }
 
+// Advance gave her "advance" and "teach" again at once; when "teach" had nothing to do they went round within one tick, and the game hung.
+void WaitsBeforeTheEnchantressTeaches()
+{
+	const BuiltinText *fix = Find("data/subai/enchantress_advance.vs");
+	CHECK(fix != nullptr);
+	if (!fix) return;
+	CHECK(fix->gameFileSha256 != nullptr);
+	if (!fix->gameFileSha256) return;
+	CHECK_EQ(std::string(fix->gameFileSha256), "41b8f8b0220f67e2d3e3f8cbacc5d50259d6dfd4f13335c7abaaa52a7f2a4419");
+	const std::string before = "\t}\r\n}\r\nif(tgt.IsValid) {\r\n", after = "\t.AddCommand(true, \"advance\", pt);\r\n\t.AddCommand(true, \"teach\", tgt);\r\n}\r\n";
+	std::string data = before + after;
+	std::vector<std::string> errors;
+	CHECK(PatchScriptText(data, fix->text, errors, true));
+	CHECK(errors.empty());
+	CHECK_EQ(data, before + "\tSleep(17);\r\n" + after);
+}
+
 void FixesOnlyTheGameGaulTactic()
 {
 	const BuiltinText *fix = Find("data/ai/ts_gaultactic.vs");
@@ -264,6 +281,7 @@ int main()
 {
 	AppliesAnywhere();
 	SellsFoodOncePerRoundInTheGameIberianTactic();
+	WaitsBeforeTheEnchantressTeaches();
 	FixesOnlyTheGameGaulTactic();
 	GathersEachArmyBeforeMovingItsHero();
 	UsesTheRoomRuleForOriginalAttachment();
