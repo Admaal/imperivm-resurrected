@@ -820,9 +820,10 @@ void PaintSlotRow(Painter &p, const State &st, const TableCtx &t, int i, const A
 		const std::vector<SlotChoice> choices = SlotChoices(g, s, sel);
 		const bool editable = g.host && !s.local && !load && choices.size() > 1 && !moving && !(g.online && LocalReady(g)) && !RankedRoomLocked(st);
 		// Its name before the level, in the same place whether or not the row's button is out.
-		const bool named = !SlotNick(st, g, i).empty() || NickSlotEditable(st, g, i);
+		const std::string called = AiSlotName(st, g, i);
+		const bool named = !called.empty();
 		const int nickW = named ? std::max(110, std::min(220, c.playerW * 2 / 5)) : 0, comboX = c.player + (named ? nickW + 8 : 0);
-		if (named) PaintNick(p, st, i, c.player, ctlY, nickW, SlotNick(st, g, i), "Name of the AI");
+		if (named) PaintNick(p, st, i, c.player, ctlY, nickW, SlotNick(st, g, i), called);
 		SlotCombo(p, st, comboX, ctlY, std::max(60, std::min(300, nameRight - comboX)), AiLevel(s), pal::text, kDropSlot, i, editable);
 	}
 	else {
@@ -1247,7 +1248,7 @@ void PaintLineup(Painter &p, const State &st, int x, int y, int w, int h)
 		const COLORREF color = SlotColor(st, g, slot);
 		PaintDisc(p, static_cast<float>(sx) + dot + 1, cy, dot, color, color);
 		// Only who plays: the table of players, over this card, has who is ready, the AI's level and the civilization.
-		const std::string nick = SlotNick(st, g, slot);
+		const std::string nick = s.type == 1 ? AiSlotName(st, g, slot) : SlotNick(st, g, slot);
 		std::string name = nick.empty() ? SlotLabel(s) : nick;
 		if (nick.empty() && s.type == 1 && s.nameSel >= 0 && s.nameSel < static_cast<int>(s.nameItems.size())) {
 			const std::string &item = s.nameItems[s.nameSel];

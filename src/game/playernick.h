@@ -21,6 +21,9 @@ std::string NickClean(const std::string &text);
 std::string NickListEncode(const NickList &nicks);
 bool NickListDecode(const std::string &text, NickList &nicks);
 
+// What an AI is called: the name it was given, or else `prefix` and the number of its slot as the room counts them ("AI 6").
+std::string AiNickOrNumber(const std::string &nick, const std::string &prefix, int slot);
+
 struct NickSeat {
 	bool host = false, local = false, ai = false;
 	// The local player is ready, which locks the rows; and the room is of the league or of a tournament, where nobody has a nickname.

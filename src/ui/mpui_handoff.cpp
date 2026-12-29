@@ -226,6 +226,8 @@ bool StepHostRoom(State &st, bool active)
 			move.slots[i] = snap.slots[i];
 			move.custom[i] = CustomColorOf(st, snap, i);
 			if (snap.slots[i].type == 1) move.nicks[i] = SlotNick(st, snap, i);
+			// The number the host gave an AI without a name is not a name to keep.
+			if (move.nicks[i] == AiNickOrNumber({}, Tr("AI "), i)) move.nicks[i].clear();
 		}
 		st.setupDialog = 0;
 		st.dropOpen = false;

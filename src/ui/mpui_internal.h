@@ -932,6 +932,8 @@ COLORREF SlotColor(const State &st, const GameRoomSnapshot &g, int slot);
 void CustomColorsStep(State &st, const GameRoomSnapshot &g);
 // The name given to a slot's player in the room, empty for the usual one, and whether this player may write it.
 std::string SlotNick(const State &st, const GameRoomSnapshot &g, int slot);
+// An AI's: that name, or the one it has without it ("AI 6"); empty where the game names them.
+std::string AiSlotName(const State &st, const GameRoomSnapshot &g, int slot);
 bool NickSlotEditable(const State &st, const GameRoomSnapshot &g, int slot);
 // Keeps what was written for g_s.nickSlot, if anything.
 void NickCommit(State &st);

@@ -109,6 +109,13 @@ void LeagueIgnoresNicks()
 	CHECK_EQ(NickShown("Admaal", "Admaal", "Juan", true), std::string("Admaal"));
 }
 
+void UnnamedAiHasItsNumber()
+{
+	CHECK_EQ(AiNickOrNumber("Juan Carlos", "IA ", 5), std::string("Juan Carlos"));
+	CHECK_EQ(AiNickOrNumber("", "IA ", 5), std::string("IA 6"));
+	CHECK_EQ(AiNickOrNumber(" \n", "AI ", 0), std::string("AI 1"));
+}
+
 void OnlyAStartedRoomNames()
 {
 	NickHandOver left;
@@ -134,6 +141,7 @@ int main()
 	EmptyKeepsDefault();
 	KeepsAiSuffix();
 	LeagueIgnoresNicks();
+	UnnamedAiHasItsNumber();
 	OnlyAStartedRoomNames();
 	return test::Summary("playernick");
 }

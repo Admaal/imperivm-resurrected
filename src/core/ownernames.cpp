@@ -25,10 +25,12 @@ bool Overlap(const OwnerLabel &a, const OwnerLabel &b)
 
 bool OwnerNameWanted(int mode, const OwnerNameFacts &facts)
 {
-	if (facts.mine || facts.nobody || !facts.inSight) return false;
+	if (facts.nobody || !facts.inSight) return false;
 	if (facts.settlement) return mode != kOwnerNamesNone && facts.townHall;
 	return mode == kOwnerNamesAll;
 }
+
+bool OwnerNameAtZoom(bool settlement, bool far) { return settlement == far; }
 
 void OwnerNamesPlace(std::vector<OwnerLabel> &labels, float reach, const OwnerNamesArea &area)
 {

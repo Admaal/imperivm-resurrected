@@ -108,3 +108,9 @@ bool NickHandOver::Take(uint32_t nowMs)
 	started_ = false;
 	return ours;
 }
+
+std::string AiNickOrNumber(const std::string &nick, const std::string &prefix, int slot)
+{
+	const std::string given = NickClean(nick);
+	return given.empty() ? prefix + std::to_string(slot + 1) : given;
+}

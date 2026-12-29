@@ -1883,7 +1883,7 @@ void DrawTimers(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCa
 		DrawLabel(ctx, t, g.timerLabels, i, timers[i].x * at[0] + at[1], timers[i].y * at[3] + at[2] - 8 * t.scale);
 }
 
-// Whose the heroes and the settlements are, over them; from afar the settlements alone. `back`: how much of the way to where they were
+// Whose the heroes and the settlements are, over them: the heroes' near, the settlements' on the map seen from afar. `back`: how much of the way to where they were
 // before.
 void DrawOwnerNames(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const RECT &map, const std::vector<WorldOwned> &owned, const WorldOwners &owners, float back)
 {
@@ -1900,7 +1900,7 @@ void DrawOwnerNames(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const Wor
 	CameraConstant(at, t, cam, false);
 	std::vector<OwnerLabel> labels;
 	for (const WorldOwned &o : owned) {
-		if ((!o.settlement && cam.Far() < kWorldArmiesFromZ) || o.owner < 0 || static_cast<size_t>(o.owner) >= g.nameLabels.labels.cells.size() || g.nameLabels.texts[o.owner].empty()) continue;
+		if (!OwnerNameAtZoom(o.settlement, cam.Far() < kWorldArmiesFromZ) || o.owner < 0 || static_cast<size_t>(o.owner) >= g.nameLabels.labels.cells.size() || g.nameLabels.texts[o.owner].empty()) continue;
 		OwnerLabel l;
 		l.x = (o.x + o.backX * back) * at[0] + at[1];
 		l.y = (o.y + o.backY * back) * at[3] + at[2] - 4 * t.scale;

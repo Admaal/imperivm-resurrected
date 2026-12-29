@@ -203,7 +203,7 @@ const char *TipOf(const Row &r)
 	case kWeatherOften: return "How often the automatic weather brings rain or snow: at most once each half an hour of the match or each quarter, or each nine minutes. To see the same as the others, all of you need the same.";
 	case kDayLength: return "How long a whole day lasts: 8, 16 or 32 minutes of the match, a quarter of them of night. To see the same as the others, all of you need the same.";
 	case kWeatherVolume: return "The rain, the wind, the thunder and the crickets. At 0 they are not heard.";
-	case kOwnerNames: return "Over the town halls and heroes that are not yours, the name of their player, in their color. Only over what you see now.";
+	case kOwnerNames: return "The name of each player, in their color: over their heroes and, on the strategic map, over their town halls. Only over what you see now.";
 	case kUnitRoutes: return "What shows of the way the units you have selected will take: all of it, only where they are going, or nothing.";
 	case kModVersion: return "The version of Imperivm Resurrected you have installed.";
 	case kUpdates: return "What the mod does when a new version comes out.";

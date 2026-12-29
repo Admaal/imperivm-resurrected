@@ -27,15 +27,20 @@ void ShowsOthersInSight()
 	CHECK(!OwnerNameWanted(kOwnerNamesNone, Facts(true)));
 	for (const bool settlement : {false, true}) {
 		OwnerNameFacts f = Facts(settlement);
-		f.mine = true;
-		CHECK(!OwnerNameWanted(kOwnerNamesAll, f));
-		f = Facts(settlement);
 		f.nobody = true;
 		CHECK(!OwnerNameWanted(kOwnerNamesAll, f));
 		f = Facts(settlement);
 		f.inSight = false;
 		CHECK(!OwnerNameWanted(kOwnerNamesAll, f));
 	}
+}
+
+void TownHallsOnTheMapAndHeroesNear()
+{
+	CHECK(OwnerNameAtZoom(true, true));
+	CHECK(!OwnerNameAtZoom(true, false));
+	CHECK(OwnerNameAtZoom(false, false));
+	CHECK(!OwnerNameAtZoom(false, true));
 }
 
 void NoNameOverVillagesNorOutposts()
@@ -123,6 +128,7 @@ void OutOfTheScreenTakesNoPart()
 int main()
 {
 	ShowsOthersInSight();
+	TownHallsOnTheMapAndHeroesNear();
 	NoNameOverVillagesNorOutposts();
 	OneForEachGroup();
 	AnotherOwnerGoesOver();

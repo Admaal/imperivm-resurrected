@@ -110,7 +110,7 @@ struct WorldDot {
 	int64_t takenAt = 0;
 };
 
-// A hero or a settlement of another player that the local one sees now, to have its owner's name over it (core/ownernames.h).
+// A hero or a settlement of a player that the local one sees now, to have its owner's name over it (core/ownernames.h).
 struct WorldOwned {
 	// The projected point of the foot of the name, and from there to where it was a scene before.
 	float x = 0, y = 0;

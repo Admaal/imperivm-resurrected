@@ -12,12 +12,13 @@ constexpr int kOwnerNamesModes = 3;
 struct OwnerNameFacts {
 	// The centre of a settlement; of a city, not of a village or an outpost, which have no name.
 	bool settlement = false, townHall = false;
-	// Of the local player, who knows what is theirs; or of nobody.
-	bool mine = false, nobody = false;
+	bool nobody = false;
 	// The local player sees it now.
 	bool inSight = false;
 };
 bool OwnerNameWanted(int mode, const OwnerNameFacts &facts);
+// Whether it shows with the camera as it is: a town hall's on the map seen from afar (`far`), a hero's near.
+bool OwnerNameAtZoom(bool settlement, bool far);
 
 // A name on the screen, in its pixels: the middle of its foot and its size. `id` keeps the order the same from one picture to the next.
 struct OwnerLabel {

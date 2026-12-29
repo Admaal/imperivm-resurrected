@@ -502,6 +502,12 @@ std::string SlotNick(const State &st, const GameRoomSnapshot &g, int slot)
 	return {};
 }
 
+std::string AiSlotName(const State &st, const GameRoomSnapshot &g, int slot)
+{
+	if (slot < 0 || slot >= kNickSlots || !g.slots[slot].used || g.slots[slot].type != 1 || !AisCanBeNamed(st, g)) return {};
+	return AiNickOrNumber(SlotNick(st, g, slot), Tr("AI "), slot);
+}
+
 bool NickSlotEditable(const State &st, const GameRoomSnapshot &g, int slot)
 {
 	if (slot < 0 || slot >= kNickSlots || !g.slots[slot].used || (g.online && !st.room.id)) return false;
@@ -544,7 +550,7 @@ void NicksStep(State &st, const GameRoomSnapshot &g)
 	for (int i = 0; i < kNickSlots; i++) {
 		const GameRoomSlot &s = g.slots[i];
 		if (!s.used) continue;
-		if (s.type == 1) ais[i] = SlotNick(st, g, i);
+		if (s.type == 1) ais[i] = AiSlotName(st, g, i);
 		else if (s.type == 3 || s.local) people.push_back({s.name, SlotNick(st, g, i)});
 	}
 	if (st.room.id && g.online) {
