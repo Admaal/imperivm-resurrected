@@ -109,6 +109,20 @@ void LeagueIgnoresNicks()
 	CHECK_EQ(NickShown("Admaal", "Admaal", "Juan", true), std::string("Admaal"));
 }
 
+void OnlyAStartedRoomNames()
+{
+	NickHandOver left;
+	CHECK(!left.Take(1000));
+	NickHandOver room;
+	// The clock of the computer may turn over between both.
+	room.Started(0xffffff00u);
+	CHECK(room.Take(0x100u));
+	CHECK(!room.Take(0x200u));
+	room.Started(1000);
+	CHECK(!room.Take(1000 + 120000));
+	CHECK(!room.Take(2000));
+}
+
 }
 
 int main()
@@ -120,5 +134,6 @@ int main()
 	EmptyKeepsDefault();
 	KeepsAiSuffix();
 	LeagueIgnoresNicks();
+	OnlyAStartedRoomNames();
 	return test::Summary("playernick");
 }

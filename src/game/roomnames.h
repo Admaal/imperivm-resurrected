@@ -17,6 +17,8 @@ struct RoomPerson {
 };
 // `league`: a room of the league or of a tournament, whose match shows no nicknames.
 void RoomNamesSet(const NickList &ais, const std::vector<RoomPerson> &people, bool league);
+// On the game thread, when the room starts its match: without it, what the room set names nobody.
+void RoomNamesStarted();
 // On the game thread, every frame.
 void RoomNamesGameTick();
 // What to show for player `index` of the match, whom the game calls `now`. From any thread.

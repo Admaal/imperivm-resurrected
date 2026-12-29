@@ -9,6 +9,8 @@
 namespace {
 // The mark of an AI that took over: a few letters in brackets (net/netdrop.cpp).
 const size_t kMaxMark = 7;
+// From the start of a room to its match, loading included.
+const uint32_t kStartMs = 120000;
 
 bool Continuation(char c) { return (static_cast<unsigned char>(c) & 0xc0) == 0x80; }
 
@@ -92,4 +94,17 @@ std::string NickShown(const std::string &now, const std::string &original, const
 	const size_t open = mark[0] == ' ' ? 1 : 0;
 	const bool ai = mark.size() <= kMaxMark && mark.size() > open + 1 && mark[open] == '(' && mark.back() == ')';
 	return ai ? nick + mark : now;
+}
+
+void NickHandOver::Started(uint32_t nowMs)
+{
+	started_ = true;
+	at_ = nowMs;
+}
+
+bool NickHandOver::Take(uint32_t nowMs)
+{
+	const bool ours = started_ && nowMs - at_ < kStartMs;
+	started_ = false;
+	return ours;
 }

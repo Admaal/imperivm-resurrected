@@ -282,7 +282,7 @@ void __fastcall HookSurrender(void *cmd)
 		const std::string name = PlayerName(index);
 		LogI("match", "online game: player %d (%s) surrenders", index, name.c_str());
 		LeagueMatchSurrendered(index);
-		ConsoleMessage((name.empty() ? std::string("A player") : name) + Tr(" has surrendered."));
+		ConsoleMessage((name.empty() ? std::string("A player") : RoomNameShown(index, name)) + Tr(" has surrendered."));
 	}
 	g_surrendering = true;
 	g_origSurrender(cmd);

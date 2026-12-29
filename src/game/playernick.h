@@ -4,6 +4,7 @@
 #pragma once
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 // The names a room gives its players: the host names the AIs and every person names only themselves. An empty one is the usual name.
@@ -30,3 +31,15 @@ bool NickEditable(const NickSeat &seat);
 // What to show for a player the game calls `now` and called `original` when the match began: the nickname, with the mark the game adds
 // when the AI takes over. A name that is another's stays as it is.
 std::string NickShown(const std::string &now, const std::string &original, const std::string &nick, bool league = false);
+
+// Whether the match that starts comes from the room: only a room that started hands its names over, once and soon. One that was left does
+// not name the players of whatever is played next.
+class NickHandOver {
+public:
+	void Started(uint32_t nowMs);
+	bool Take(uint32_t nowMs);
+
+private:
+	bool started_ = false;
+	uint32_t at_ = 0;
+};

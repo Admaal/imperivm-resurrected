@@ -19,15 +19,13 @@
 #include "hooks/gamestate.h"
 
 namespace {
-const DWORD kFreshMs = 120000;
 typedef int(__cdecl *IsDemo_t)();
 typedef void *(__fastcall *Assign_t)(void *string, void *edx, const char *text, unsigned size);
 
 struct Room {
 	NickList ais;
 	std::vector<RoomPerson> people;
-	bool league = false, fresh = false;
-	DWORD at = 0;
+	bool league = false;
 };
 
 struct Match {
@@ -38,6 +36,7 @@ struct Match {
 
 std::mutex g_lock;
 Room g_room;
+NickHandOver g_handOver;
 Match g_match;
 
 struct RawNames {
@@ -127,8 +126,12 @@ void RoomNamesSet(const NickList &ais, const std::vector<RoomPerson> &people, bo
 	g_room.ais = ais;
 	g_room.people = people;
 	g_room.league = league;
-	g_room.fresh = true;
-	g_room.at = GetTickCount();
+}
+
+void RoomNamesStarted()
+{
+	std::lock_guard<std::mutex> lock(g_lock);
+	g_handOver.Started(GetTickCount());
 }
 
 void RoomNamesGameTick()
@@ -153,11 +156,10 @@ void RoomNamesGameTick()
 	NickList ais;
 	{
 		std::lock_guard<std::mutex> lock(g_lock);
-		const bool fresh = g_room.fresh && GetTickCount() - g_room.at < kFreshMs;
+		const bool fresh = g_handOver.Take(GetTickCount());
 		// A match reloaded as it goes on (a rejoin) keeps its people; one that comes from no room has none but this player.
 		if (!fresh && !GameIsMultiplayer()) g_room = Room();
 		if (fresh && !g_room.league && !raw.demo && !raw.editor && !raw.loading) ais = g_room.ais;
-		g_room.fresh = false;
 		g_match = Match();
 		g_match.game = game;
 		g_match.league = g_room.league || raw.demo || raw.editor;
