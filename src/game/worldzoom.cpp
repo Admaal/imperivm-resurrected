@@ -886,6 +886,54 @@ bool RefreshCaves()
 	return !same;
 }
 
+struct SkyFacts {
+	uint32_t clock = 0;
+	int races[layout::kPlayerCount] = {};
+};
+
+bool ReadSkyFacts(SkyFacts &f)
+{
+	__try {
+		const char *game = static_cast<const char *>(Game());
+		if (!game) return false;
+		f.clock = Field<uint32_t>(game, layout::kGameClock);
+		for (int i = 0; i < layout::kPlayerCount; i++) f.races[i] = Field<int>(layout::PlayerAt(game, i), layout::kPlayerRace);
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+}
+
+// How much of what falls is snow over the land that the camera shows. It follows the camera in kSnowFollowsMs, more or less.
+float SnowyNow(const WorldCamSample &s)
+{
+	const double kSnowFollowsMs = 250;
+	static uint64_t match = 0;
+	static int64_t at = 0;
+	static float snowy = 0;
+	const float hw = 0.5f * s.mw / s.zx, hh = 0.5f * s.mh / s.zy;
+	const float view[4] = {s.cx - hw, s.cy - hh, s.cx + hw, s.cy + hh};
+	const float there = SnowOf(WorldTerrainSnowIn(view));
+	const int64_t now = WorldCamNow();
+	const bool first = match != WorldZoomMatchSerial() || !at;
+	snowy = first ? there : snowy + (there - snowy) * static_cast<float>(1 - std::exp(-MsSince(at, now) / kSnowFollowsMs));
+	match = WorldZoomMatchSerial();
+	at = now;
+	return snowy;
+}
+
+// The sky of the match as this computer draws it; the light of day when it cannot be read.
+void SkyNow(WorldFrame &frame, const WorldCamSample &cam)
+{
+	SkyFacts f;
+	if (!ReadSkyFacts(f)) return;
+	const int bounds[4] = {g_cam.bounds.left, g_cam.bounds.top, g_cam.bounds.right, g_cam.bounds.bottom};
+	frame.clock = f.clock;
+	frame.sky = SkyAt(f.clock, SnowyNow(cam), SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight,
+		GetConfig().weatherEffects ? GetConfig().weather : kWeatherNone, GetConfig().weatherOften, GetConfig().dayLength);
+}
+
 void Capture(bool now, float toZ)
 {
 	perf::SpanTimer span(perf::kSpanScene);
@@ -930,6 +978,7 @@ void Capture(bool now, float toZ)
 	frame->bounds = g_cam.bounds;
 	frame->scene = g_lastScene;
 	frame->water = WorldTerrainWaterNow();
+	SkyNow(*frame, s);
 	frame->fogShaded = WorldFogShaded();
 	if (minimap) {
 		frame->minimap = g_mini.at;

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "game/minimap.h"
+#include "game/nightfires.h"
 #include "game/worldfog.h"
 
 // The living world of the continuous zoom (game/worldzoom.h): every object of the map the local player may see (every object of the
@@ -25,11 +26,16 @@
 // (a health bar), the ellipse inscribed in it, a projected pixel wide (a ring), or the notches of a bar's stamina, three pixels each.
 enum : uint8_t {
 	kSpriteIndexed = 0, kSpriteShadow = 1, kSpriteAlpha = 2, kSpriteRgb = 3, kSpriteLighten = 4, kSpriteDarken = 5, kSpriteFill = 6, kSpriteRing = 7,
-	kSpriteNotches = 8
+	kSpriteNotches = 8,
+	// A lit window (game/nightwindows.h): what is dark in a part of a building's picture, whose texels it has. The A of its color is kWindowUpright plus its lean,
+	// and with kWindowPlain texels it is lit whole, to be seen through a hole of the picture.
+	kSpriteWindow = 9
 };
 
 // An instance of the presenter's pass, 40 bytes as its vertex stream reads them: on the projected rectangle (x, y, w, h), the cell at
 // (cellX, cellY) of the page.
+constexpr int kWindowUpright = 128;
+constexpr uint8_t kWindowPlain = 3;
 struct WorldSprite {
 	float x = 0, y = 0, w = 0, h = 0;
 	uint16_t cellX = 0, cellY = 0, page = 0, palette = 0;
@@ -114,6 +120,8 @@ struct WorldScene {
 	// grey for nobody's, or white while one of the settlement's is selected: a line of it goes round them, with nothing inside.
 	std::vector<WorldSprite> outlines;
 	std::vector<WorldViewer> viewers;
+	// The fires of the night: only of what is drawn, on land the player has explored, so a light never tells what is not seen.
+	std::vector<WorldLight> lights;
 	std::vector<WorldIcon> icons;
 	// Only when asked for: what the minimap shows of the whole map: the settlements first, nobody's and then the rest with the cities after, and the
 	// heroes last. What the local player may not see, or has not explored, is not there.

@@ -20,3 +20,9 @@ inline bool AnswerNoIfGone(int *sp, char *const *handles, ObjExists_t exists)
 	*sp -= 7;
 	return true;
 }
+
+// Where a unit walks to when a script sends it to an object: nowhere if the target is gone and its handle was given to something else.
+inline char *TargetUnlessGone(char *target, ObjExists_t exists)
+{
+	return target && exists(target) ? target : nullptr;
+}

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "game/minimap.h"
+#include "game/sky.h"
 #include "game/supplyroutes.h"
 #include "game/unitroutes.h"
 #include "game/worldcam.h"
@@ -63,6 +64,9 @@ struct WorldFrame {
 	std::vector<WorldLandStrip> land;
 	int64_t landAt = 0;
 	WorldWaterNow water;
+	// The hour and the weather it is drawn in, and the match's clock they are of, which stands still while it is paused.
+	WorldSky sky;
+	uint32_t clock = 0;
 	std::vector<SupplyRoute> routes;
 	std::vector<WorldTimer> timers;
 	// From the cave under the cursor, or selected, to the other one, at any z.

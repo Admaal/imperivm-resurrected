@@ -46,7 +46,7 @@ void *g_freedomCont = nullptr, *g_freedomNext = nullptr;
 void *g_countTypeCont = nullptr, *g_countTypeNext = nullptr;
 
 enum Site { kSiteEvalAttach, kSiteHeroSkills, kSiteAddSquadUnits, kSiteFirstUnit, kSiteSquadize, kSiteThreadLook, kSiteCommandDef,
-	kSiteHasFreedom, kSiteCollect, kSiteSetPosition, kSiteNoCommand, kSiteNoLeader, kSiteIsSentry, kSiteNoMember, kSiteCount };
+	kSiteHasFreedom, kSiteCollect, kSiteSetPosition, kSiteNoCommand, kSiteNoLeader, kSiteIsSentry, kSiteGotoObject, kSiteNoMember, kSiteCount };
 const char *const kSiteNames[kSiteCount] = {"Squad.EvalAttach with a leader that is not a unit or has no squad",
 	"Hero.TSAdvHeroSkills on an object that is not a hero", "an army member that is not a unit while adding squads to a target",
 	"a squad whose first member is not a unit", "a unit that cannot join a squad while grouping units",
@@ -54,6 +54,7 @@ const char *const kSiteNames[kSiteCount] = {"Squad.EvalAttach with a leader that
 	"Unit.HasFreedom on an object that is not a unit", "a squad member that is not a unit in GetPlayerUnits",
 	"moving a unit out of a building that is no longer there", "the order of a unit without any (a food wagon destroyed on its way)",
 	"an army whose first unit is gone while the AI looks at where the armies are", "Obj.IsSentry on something that is not an object of the map",
+	"a unit on its way to an enemy that is gone",
 	"a squad member that is gone while the AI looks at the units of a squad"};
 volatile LONG g_rejected[kSiteCount] = {};
 
@@ -159,6 +160,18 @@ int __cdecl HookIsSentry(int *sp)
 		return 0;
 	}
 	return g_origIsSentry(sp);
+}
+
+typedef int(__cdecl *GotoObject_t)(char *unit, char *target, int, int, int, int, int, int, int, int, int, int);
+GotoObject_t g_origGotoObject = nullptr;
+
+// A unit that chases an enemy keeps its handle between steps, and in a big battle the enemy dies and the handle goes to something else
+// before the next one. The game already stops the unit when there is no target.
+int __cdecl HookGotoObject(char *unit, char *target, int a, int b, int c, int d, int e, int f, int g, int h, int i, int j)
+{
+	char *alive = TargetUnlessGone(target, &IsMapObj);
+	if (alive != target) Rejected(kSiteGotoObject);
+	return g_origGotoObject(unit, alive, a, b, c, d, e, f, g, h, i, j);
 }
 
 typedef void(__fastcall *SetPosition_t)(char *unit, void *edx, void *pos, int a, int b);
@@ -509,6 +522,7 @@ void InstallHandleGuard(bool knownExe)
 		{"Hero.TSAdvHeroSkills", HookInstall(addr::kScriptFnHeroTSAdvHeroSkills, &HookAdvHeroSkills, &g_origAdvHeroSkills)},
 		{"Unit.HasFreedom", HookInstall(addr::kScriptFnUnitHasFreedom, &HookHasFreedom, &g_origHasFreedom)},
 		{"Obj.IsSentry", HookInstall(addr::kScriptFnObjIsSentry, &HookIsSentry, &g_origIsSentry)},
+		{"Unit.GotoAttack", HookInstall(addr::kUnitGotoObject, &HookGotoObject, &g_origGotoObject)},
 		{"AddSquadUnits", CallInsteadOfIsDead(addr::kAddSquadUnitsIsDead, reinterpret_cast<void *>(&AddSquadUnitsIsDead))},
 		{"TVXSquad::ThreadLook", CallInsteadOfIsDead(addr::kThreadLookIsDead, reinterpret_cast<void *>(&ThreadLookIsDead))},
 		{"Unit::BestProtPos", RedirectCall(addr::kBestProtPosFirstUnit, addr::kGetFirstUnit, reinterpret_cast<void *>(&FirstUnitChecked)) &&

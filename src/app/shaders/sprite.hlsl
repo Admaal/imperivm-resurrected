@@ -5,7 +5,8 @@
 // (game/worldsprites.h) and coloured here. From a back-buffer pixel a projected pixel on (look.y 1) each shows one texel, as the game's own
 // blitters; below, each pixel is the mean of what it covers (the quad grows half a pixel each way so its rim is covered in part too), up to
 // six taps a side: nothing is dropped, so nothing flickers as the camera moves. The constants are the strips'; with army.x 1 each shape
-// is of its instance's colour alone, as strong as army.y.
+// is of its instance's colour alone, as strong as army.y. army.zw: 1 / the back buffer's size when the hour shades the world (shade.hlsl), else 0:
+// what tells the player something (the bars and the rings) keeps its light.
 cbuffer Sprites : register(b0) { float4 cam; float4 ndc; float4 look; float4 army; };
 Texture2D<float4> palettes : register(t0);
 Texture2DArray<uint> atlas0 : register(t1);
@@ -14,6 +15,8 @@ Texture2DArray<uint> atlas2 : register(t3);
 Texture2DArray<uint> atlas3 : register(t4);
 Texture2DArray<uint> atlas4 : register(t5);
 Texture2DArray<uint> atlas5 : register(t6);
+Texture2D<float4> light : register(t7);
+SamplerState soft : register(s2);
 struct VIn {
 	float4 rect : RECT; uint4 cell : CELL; uint4 look : LOOK; float4 color : COLOR; float alpha : ALPHA; int2 back : BACK; uint vid : SV_VertexID;
 };
@@ -66,7 +69,7 @@ float4 Texel(int2 t, VOut i) {
 		uint v = Byte(uint2(x, at.y), page) | (Byte(uint2(x + 1, at.y), page) << 8);
 		if ((v & 0x8000) == 0) return 0;
 		float3 c = float3((v >> 10) & 31, (v >> 5) & 31, v & 31) / 31.0;
-		if (i.look.x == 3) return float4(c, 1);
+		if (i.look.x == 3 || i.look.x == 9) return float4(c, 1);
 		float lum = dot(c, 1.0 / 3.0);
 		return i.look.x == 4 ? float4(c, lum) : float4(0, 0, 0, 1 - lum);
 	}
@@ -94,10 +97,40 @@ float4 Shape(VOut i) {
 	}
 	return float4(i.color.rgb, 1) * i.color.a;
 }
+// What is dark in this part of a building's picture, lit (kSpriteWindow of game/worldobjects.h). Apart from the other shapes, which every picture works
+// out for their derivatives: this one would cost it more than all the rest.
+float4 Window(VOut i) {
+	float lean = (i.color.a * 255 - 128) / 100;
+	float2 half2 = i.size * 0.5, q = i.at - half2;
+	half2.y -= abs(lean) * half2.x;
+	q.y -= q.x * lean;
+	float2 d = abs(q) - half2;
+	float inside = saturate(0.75 - max(d.x, d.y) * min(cam.w, 1.5)), hole = 0;
+	[branch] if (i.look.y == 3) hole = 1;
+	else {
+		float2 span = 1 / cam.xw;
+		int2 n = (int2)clamp(ceil(span), 1, 4);
+		float2 from = i.at - span * 0.5 + span / n * 0.5;
+		[loop] for (int y = 0; y < n.y; y++) {
+			[loop] for (int x = 0; x < n.x; x++) {
+				float4 t = Texel((int2)floor(from + float2(x, y) * span / n), i);
+				hole += t.a * smoothstep(0.24, 0.13, dot(t.rgb, float3(0.3, 0.59, 0.11)));
+			}
+		}
+		hole /= n.x * n.y;
+	}
+	// Brightest low in the middle, where the lamp is.
+	float lamp = saturate(1.15 - length((q - float2(0, half2.y * 0.35)) / (half2 * 1.5)));
+	float3 c = i.color.rgb * (0.62 + 0.38 * lamp) + float3(0, 0.1, 0.09) * lamp * lamp;
+	return float4(c, 1) * hole * inside * 0.94;
+}
 float4 PS(VOut i) : SV_Target {
 	float4 shape = Shape(i);
 	float4 c = 0;
-	[branch] if (i.look.x >= 6) {
+	[branch] if (i.look.x == 9) {
+		c = Window(i);
+	}
+	else [branch] if (i.look.x >= 6) {
 		c = shape;
 	}
 	else [branch] if (look.y > 0) {
@@ -115,6 +148,7 @@ float4 PS(VOut i) : SV_Target {
 	}
 	if (army.x > 0) return float4(i.color.rgb, 1) * c.a * army.y;
 	c *= i.alpha;
+	[branch] if (army.z > 0 && i.look.x < 6) c.rgb *= 2 * light.SampleLevel(soft, i.pos.xy * army.zw, 0).rgb;
 	c.rgb *= look.x;
 	return c;
 }

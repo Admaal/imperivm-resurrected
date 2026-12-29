@@ -210,6 +210,7 @@ void LoadConfig()
 	g_config.masterVolume = ini.Clamped("Sound", "MasterVolume", 100, 0, 100);
 	g_config.natureVolume = ini.Number("Sound", "NatureVolume", -1);
 	if (g_config.natureVolume < 1 || g_config.natureVolume > 100) g_config.natureVolume = -1;
+	g_config.weatherVolume = ini.Clamped("Sound", "WeatherVolume", 60, 0, 100);
 	g_config.conversationVolume = ini.Number("Sound", "ConversationVolume", 50);
 	if (g_config.conversationVolume < 1 || g_config.conversationVolume > 100) g_config.conversationVolume = 50;
 	g_config.outputDevice = ini.Text("Sound", "OutputDevice", "", kDeviceText);
@@ -251,6 +252,11 @@ void LoadConfig()
 	g_config.liveMap = ini.Flag("Map", "LiveMap", true);
 	g_config.minimapRoutes = ini.Flag("Map", "MinimapRoutes", true);
 	g_config.unitRoutes = ini.Clamped("Map", "UnitRoutes", 0, 0, 2);
+	g_config.dayNight = ini.Clamped("Map", "DayNight", 0, 0, 2);
+	g_config.weather = ini.Clamped("Map", "Weather", 0, 0, 3);
+	g_config.weatherEffects = ini.Flag("Map", "WeatherEffects", true);
+	g_config.weatherOften = ini.Clamped("Map", "WeatherOften", 1, 0, 2);
+	g_config.dayLength = ini.Clamped("Map", "DayLength", 1, 0, 2);
 
 	g_config.modOverrides = ini.Flag("Mods", "Override", true);
 	if (!ParseLogLevel(ini.Text("Debug", "LogLevel", "info", kShortText), g_config.logLevel)) g_config.logLevel = kLogInfo;
@@ -370,6 +376,11 @@ void SaveConfig()
 	ini.WriteFlag("Map", "LiveMap", g_config.liveMap);
 	ini.WriteFlag("Map", "MinimapRoutes", g_config.minimapRoutes);
 	ini.WriteNumber("Map", "UnitRoutes", g_config.unitRoutes);
+	ini.WriteNumber("Map", "DayNight", g_config.dayNight);
+	ini.WriteNumber("Map", "DayLength", g_config.dayLength);
+	ini.WriteNumber("Map", "Weather", g_config.weather);
+	ini.WriteNumber("Map", "WeatherOften", g_config.weatherOften);
+	ini.WriteFlag("Map", "WeatherEffects", g_config.weatherEffects);
 	ini.WriteFlag("Game", "CrashFix", g_config.crashFix);
 	ini.WriteFlag("Mods", "Override", g_config.modOverrides);
 	ini.WriteFlag("Display", "ShowPerformance", g_config.showPerf);
@@ -406,6 +417,7 @@ void SaveConfig()
 	// Without the key, nature sounds follow the effects volume.
 	ini.WriteNumberOrRemove("Sound", "NatureVolume", g_config.natureVolume, g_config.natureVolume > 0);
 	ini.WriteNumber("Sound", "ConversationVolume", g_config.conversationVolume);
+	ini.WriteNumber("Sound", "WeatherVolume", g_config.weatherVolume);
 	ini.Write("Sound", "OutputDevice", g_config.outputDevice);
 	ini.Write("Sound", "Microphone", g_config.microphone);
 	ini.WriteFlag("League", "ChatBadges", g_config.chatBadges);
