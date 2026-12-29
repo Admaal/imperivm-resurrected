@@ -85,13 +85,13 @@ private:
 	std::deque<uint32_t> times_;
 };
 
-enum ChatPingType { kPingHere, kPingAttack, kPingDanger, kPingRegroup, kPingTypes };
+enum ChatPingType { kPingHere, kPingAttack, kPingDefend, kPingRegroup, kPingTypes };
 // The English phrase a ping of that type carries as its text, translated to the sender's language.
 const char *ChatPingPhrase(int type);
 // A ping is a chat line with a location whose text is empty (the plain "here") or one of its type's phrases, in any of the
 // languages the mod speaks: phrases[type] lists them. -1 for a line that is not a ping.
 int ChatPingTypeOf(const std::string &text, bool location, const std::vector<std::string> (&phrases)[kPingTypes]);
-// The ping menu: "here" above the press, "attack" down right, "danger" down left. -1 within the dead zone (the default).
+// The ping menu: "here" above the press, "attack" down right, "defend" down left. -1 within the dead zone (the default).
 int ChatPingMenuPick(int dx, int dy, int deadZone);
 void ChatPingMenuOffset(int type, int radius, int &dx, int &dy);
 

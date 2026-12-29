@@ -71,7 +71,7 @@ There's no event for this (objects are created in dozens of places, including wh
 
 ## `Mod_` functions
 
-The current API version is 7. `Mod_ApiVersion()` returns it, and a mod can require a minimum.
+The current API version is 8. `Mod_ApiVersion()` returns it, and a mod can require a minimum.
 
 | Function | What it does |
 |---|---|
@@ -92,6 +92,7 @@ The current API version is 7. `Mod_ApiVersion()` returns it, and a mod can requi
 | `Mod_GetOptionValue(str id)` : `int` | The chosen value of option `id`: 0 or 1 for a switch, and the number of the chosen entry (from 0) for a list (API 6). |
 | `Mod_PlayerCiv(int player)` : `int` | The civilization the player chose in the lobby (10 or higher if it's from a mod), even if it's a variant and `GetPlayerRace` returns its base. -1 if there's no such player (API 7). See [Civilizations](civilizations.md). |
 | `Mod_CanExecCmd(Obj objeto, str orden)` : `bool` | Could the player press that command's button on that object now? It's the game's own check: the object has it, it isn't disabled (`CmdDisable`) and its verifier (`groupverifier` or the player one) accepts it. It doesn't look at the cost (API 7). |
+| `Mod_AllyReply(int player, int to, int reply, int number)` | Player `player` (an AI) answers an order of player `to` in the chat of their side, in each player's language. `reply`: 1 on my way with `number` men, 2 I am under attack, 3 I have no free armies, 4 they are too many. It only shows a line (API 8). See [Orders to the AI](#orders-to-the-ai). |
 
 New functions are added at the end and existing ones don't change. If your mod uses one, it needs a version of Imperivm Resurrected that has it. The API version is part of the multiplayer check when there are gameplay mods: everyone must have the same one.
 
@@ -109,6 +110,19 @@ if (Mod_GetInt("captures") >= 3) ...
 - Names up to 64 characters, up to 1,024 variables, 32-bit integers.
 - They belong to the whole game, not to a player. For a per-player one, add the player to the name (`"oro1"`, `"oro2"`).
 - They're shared among all active mods: use a prefix of your own (`"mymod_captures"`).
+
+### Orders to the AI
+
+With Alt + click, or its keys, a player marks a point of the map with "attack here" or "defend here". Imperivm Resurrected keeps the last one of each player `n` (from 1) in these variables, the same on all PCs, for the scripts of an AI:
+
+| Variable | What it holds |
+|---|---|
+| `AllyOrder<n>Count` | How many orders the player has given. It changes with each new one. |
+| `AllyOrder<n>Kind` | 1 attack, 2 defend. |
+| `AllyOrder<n>X`, `AllyOrder<n>Y` | The point, as `Point(x, y)` takes it. |
+
+- The game's own AI does nothing with them. Yours decides whether to obey, and can answer with `Mod_AllyReply`.
+- Enemies' orders are there too: check with `DiplAreAllied` whose it is.
 
 ### Kill and death counters for the statistics
 

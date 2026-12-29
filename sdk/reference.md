@@ -213,7 +213,7 @@ Guide: [Scripts](scripts.md#events). File: `events\<Event>.vs`. Runs on every PC
 
 ## 8. `Mod_*` functions
 
-Guide: [Scripts](scripts.md#mod_-functions). The current API is 6; it's part of the multiplayer check.
+Guide: [Scripts](scripts.md#mod_-functions). The current API is 8; it's part of the multiplayer check.
 
 | Function | API |
 |---|---|
@@ -232,6 +232,7 @@ Guide: [Scripts](scripts.md#mod_-functions). The current API is 6; it's part of 
 | `Mod_TrueRace(Obj obj)` : `int` | 5 |
 | `Mod_GetOption(str id)` : `bool` | 6 |
 | `Mod_GetOptionValue(str id)` : `int` | 6 |
+| `Mod_AllyReply(int player, int to, int reply, int number)` | 8 |
 
 Script constants: each mod civilization's `id` with a capital first letter (value = its `index`) and each mod unit special's `id` (value = its `bit`).
 
