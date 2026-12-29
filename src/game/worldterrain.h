@@ -32,6 +32,12 @@ struct WorldTerrainLayout {
 	std::shared_ptr<const LandSketch> sketch;
 };
 
+// The whole land in small, with its corner at (x0, y0) of the projected space; without a sketch while there is none.
+struct WorldTerrainPicture {
+	int x0 = 0, y0 = 0;
+	std::shared_ptr<const LandSketch> sketch;
+};
+
 // A strip of the texture at (x, y), w x h texels, as A1R5G5B5 (DXGI's B5G5R5A1): the top bit is set where there is land.
 struct WorldTerrainTile {
 	uint64_t layout = 0;
@@ -74,6 +80,8 @@ void WorldTerrainSetPresenter(int maxSide, int bytesPerTexel, size_t budget);
 void WorldTerrainStep(const int bounds[4], float cx, float cy, double budgetMs);
 // Game thread: the match is over; the land is dropped.
 void WorldTerrainForget();
+// Game thread: the land of the match, for its story.
+WorldTerrainPicture WorldTerrainPictureNow();
 // Game thread: the frames of the water the game is at.
 WorldWaterNow WorldTerrainWaterNow();
 // Game thread: the part of the land under snow between these projected points, 0 to 1 (game/sky.h); 0 until the land is known.

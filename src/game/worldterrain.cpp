@@ -701,6 +701,13 @@ void ShowSketch(std::shared_ptr<const LandSketch> sketch)
 	if (g_layout.id == g_build.id) g_layout.sketch = std::move(sketch);
 }
 
+// The land of the match in small, kept for its story (game/storywatch.h): the sketch, or the land itself when it was all drawn at once.
+WorldTerrainPicture g_picture;
+void KeepPicture(std::shared_ptr<const LandSketch> sketch)
+{
+	g_picture = {g_build.originX, g_build.originY, std::move(sketch)};
+}
+
 // The whole land at once, from the grids of the map and the strips drawn so far, for the presenter to show until the rest is drawn.
 void MakeSketch(const void *terrain)
 {
@@ -725,6 +732,7 @@ void MakeSketch(const void *terrain)
 	const LandSketchCheck c = SketchLand(grid, b.originX, b.originY, means, *sketch);
 	LogI("game", "zoom: a sketch of the far view's land, %d x %d at 1:%d, with %d of %d strips drawn: %.2f off them over %d texels, %d types from them (%.0f ms)",
 		sketch->w, sketch->h, sketch->scale, b.drawn, b.drawn + b.left, c.off, c.texels, c.learned, Ms(Now() - t0));
+	KeepPicture(sketch);
 	ShowSketch(sketch);
 }
 
@@ -751,6 +759,7 @@ void Start(const int bounds[4], void *game, void *map, void *terrain, int maxSid
 {
 	g_build = Build();
 	Build &b = g_build;
+	g_picture = WorldTerrainPicture();
 	b.id = ++g_serial;
 	b.game = game;
 	b.map = map;
@@ -1348,6 +1357,7 @@ void WorldTerrainStep(const int bounds[4], float cx, float cy, double budgetMs)
 			MakeSketch(terrain);
 		}
 		else if (b.left == 0) {
+			if (!b.sketch.texels.empty()) KeepPicture(std::make_shared<LandSketch>(std::move(b.sketch)));
 			b.sketch = LandSketch();
 			ShowSketch(nullptr);
 		}
@@ -1390,8 +1400,11 @@ bool WorldTerrainWhole()
 	return g_build.id && !g_build.off && g_build.left == 0 && Queued() == 0;
 }
 
+WorldTerrainPicture WorldTerrainPictureNow() { return g_picture; }
+
 void WorldTerrainForget()
 {
+	g_picture = WorldTerrainPicture();
 	if (g_build.id) {
 		if (g_build.left > 0 && !g_build.off) LogD("game", "zoom: the far view's land dropped with %d of %d strips drawn", g_build.drawn, g_build.drawn + g_build.left);
 		g_build = Build();

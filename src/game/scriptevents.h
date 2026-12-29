@@ -6,6 +6,8 @@
 void InstallScriptEvents(bool knownExe);
 // Called on every defeat, with the player's index, once the game counts them out.
 void SetDefeatListener(void (*listener)(int player));
+// Called on every kill, before the scripts and the game deal with it. It may only read.
+void SetKillListener(void (*listener)(const void *killer, const void *victim));
 
 int ModAttackDamage();
 void ModSetAttackDamage(int damage);
