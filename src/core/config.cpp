@@ -13,6 +13,7 @@
 #include "core/config.h"
 #include "core/legacy.h"
 #include "core/log.h"
+#include "core/ownernames.h"
 #include "core/logcore.h"
 #include "core/version.h"
 #include "core/winpath.h"
@@ -251,6 +252,7 @@ void LoadConfig()
 	g_config.minimapY = ini.Clamped("Map", "MinimapY", 10000, 0, 10000);
 	g_config.liveMap = ini.Flag("Map", "LiveMap", true);
 	g_config.minimapRoutes = ini.Flag("Map", "MinimapRoutes", true);
+	g_config.ownerNames = ini.Clamped("Map", "OwnerNames", kOwnerNamesAll, 0, kOwnerNamesModes - 1);
 	g_config.unitRoutes = ini.Clamped("Map", "UnitRoutes", 0, 0, 2);
 	g_config.dayNight = ini.Clamped("Map", "DayNight", 0, 0, 2);
 	g_config.weather = ini.Clamped("Map", "Weather", 0, 0, 3);
@@ -382,6 +384,7 @@ void SaveConfig()
 	ini.WriteNumber("Map", "MinimapY", g_config.minimapY);
 	ini.WriteFlag("Map", "LiveMap", g_config.liveMap);
 	ini.WriteFlag("Map", "MinimapRoutes", g_config.minimapRoutes);
+	ini.WriteNumber("Map", "OwnerNames", g_config.ownerNames);
 	ini.WriteNumber("Map", "UnitRoutes", g_config.unitRoutes);
 	ini.WriteNumber("Map", "DayNight", g_config.dayNight);
 	ini.WriteNumber("Map", "DayLength", g_config.dayLength);

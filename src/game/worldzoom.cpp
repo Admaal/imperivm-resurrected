@@ -22,16 +22,20 @@
 #include "addr/world.h"
 #include "core/config.h"
 #include "core/log.h"
+#include "core/ownernames.h"
 #include "core/perfstats.h"
 #include "core/playout.h"
+#include "core/winpath.h"
 #include "game/bigmap.h"
 #include "game/chat.h"
+#include "game/chatlog.h"
 #include "game/controls.h"
 #include "game/gamelayout.h"
 #include "game/loadcurtain.h"
 #include "game/mapcursor.h"
 #include "game/minimap.h"
 #include "game/povfog.h"
+#include "game/roomnames.h"
 #include "game/respawnsites.h"
 #include "game/routedots.h"
 #include "game/supplyroutes.h"
@@ -324,6 +328,55 @@ std::shared_ptr<const std::vector<UnitRoute>> g_unitRoutes;
 DWORD g_unitRoutesAt = 0;
 bool g_unitRoutesFailed = false;
 
+// Who is who, read again this often.
+const DWORD kOwnersEveryMs = 500;
+std::shared_ptr<const WorldOwners> g_owners;
+DWORD g_ownersAt = 0;
+
+struct RawOwner {
+	char name[64] = {};
+	unsigned color = 0;
+};
+
+bool ReadOwners(RawOwner (&out)[layout::kPlayerCount])
+{
+	__try {
+		const char *game = *reinterpret_cast<const char *const *>(addr::kGame);
+		if (!game) return false;
+		for (int i = 0; i < layout::kPlayerCount; i++) {
+			const char *player = layout::PlayerAt(game, i), *name = layout::PlayerName(player);
+			for (size_t c = 0; name && c + 1 < sizeof(out[i].name) && name[c]; c++) out[i].name[c] = name[c];
+			out[i].color = Field<unsigned>(player, layout::kPlayerColor);
+		}
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+}
+
+void RefreshOwners()
+{
+	if (GetConfig().ownerNames == kOwnerNamesNone) {
+		g_owners.reset();
+		return;
+	}
+	const DWORD now = GetTickCount();
+	if (g_owners && now - g_ownersAt < kOwnersEveryMs) return;
+	g_ownersAt = now;
+	RawOwner raw[layout::kPlayerCount];
+	if (!ReadOwners(raw)) {
+		g_owners.reset();
+		return;
+	}
+	auto owners = std::make_shared<WorldOwners>();
+	for (int i = 0; i < layout::kPlayerCount; i++) {
+		const std::string name = RoomNameShown(i, raw[i].name);
+		(*owners)[i] = {ChatIsUtf8(name) ? name : winpath::Utf8(winpath::Widen(name, CP_ACP)), Rgb555ToRgb(raw[i].color)};
+	}
+	g_owners = std::move(owners);
+}
+
 void ReadTimers(std::vector<WorldTimer> &timers)
 {
 	timers.clear();
@@ -602,6 +655,7 @@ void ForgetMatch(const char *why)
 	g_routes.clear();
 	SupplyRoutesForget();
 	g_timers.clear();
+	g_owners.reset();
 	g_marksAt = 0;
 	g_unitRoutes.reset();
 	ClassicRoutesForget();
@@ -994,6 +1048,8 @@ void Capture(bool now, float toZ)
 		if (!SupplyRoutesHidden()) frame->routes = g_routes;
 		frame->timers = g_timers;
 	}
+	RefreshOwners();
+	frame->owners = g_owners;
 	RefreshCaves();
 	frame->caves = g_caves;
 	int cursorX = 0, cursorY = 0;

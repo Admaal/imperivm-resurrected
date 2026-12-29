@@ -110,6 +110,16 @@ struct WorldDot {
 	int64_t takenAt = 0;
 };
 
+// A hero or a settlement of another player that the local one sees now, to have its owner's name over it (core/ownernames.h).
+struct WorldOwned {
+	// The projected point of the foot of the name, and from there to where it was a scene before.
+	float x = 0, y = 0;
+	int16_t backX = 0, backY = 0;
+	int owner = -1;
+	bool settlement = false;
+	uint32_t id = 0;
+};
+
 struct WorldScene {
 	uint64_t serial = 0;
 	// The pictures it draws with (WorldSpritesEpoch).
@@ -133,6 +143,7 @@ struct WorldScene {
 	// The fires of the night: only of what is drawn, on land the player has explored, so a light never tells what is not seen.
 	std::vector<WorldLight> lights;
 	std::vector<WorldIcon> icons;
+	std::vector<WorldOwned> owned;
 	// Only when asked for: what the minimap shows of the whole map: the settlements first, nobody's and then the rest with the cities after, and the
 	// heroes last. What the local player may not see, or has not explored, is not there.
 	std::shared_ptr<const std::vector<WorldDot>> dots;

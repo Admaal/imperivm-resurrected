@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 THIONG
+// Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
+#pragma once
+#include <cstdint>
+#include <vector>
+
+// Whose the heroes and the settlements of the map are, written over them ([Map] OwnerNames).
+enum OwnerNamesMode { kOwnerNamesNone = 0, kOwnerNamesSettlements = 1, kOwnerNamesAll = 2 };
+constexpr int kOwnerNamesModes = 3;
+
+struct OwnerNameFacts {
+	bool settlement = false;
+	// Of the local player, who knows what is theirs; or of nobody.
+	bool mine = false, nobody = false;
+	// The local player sees it now.
+	bool inSight = false;
+};
+bool OwnerNameWanted(int mode, const OwnerNameFacts &facts);
+
+// A name on the screen, in its pixels: the middle of its foot and its size. `id` keeps the order the same from one picture to the next.
+struct OwnerLabel {
+	float x = 0, y = 0, w = 0, h = 0;
+	int owner = -1;
+	bool settlement = false;
+	uint32_t id = 0;
+	bool shown = false;
+};
+// Which show, and how high: the settlements first; of the same owner's within `reach` only one; another owner's in the way goes over it, and
+// with no room there it does not show.
+void OwnerNamesPlace(std::vector<OwnerLabel> &labels, float reach);

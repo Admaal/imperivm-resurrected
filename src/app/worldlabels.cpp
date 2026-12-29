@@ -37,7 +37,8 @@ bool Letter(const std::vector<std::string> &texts, int px, WorldLabels &out, std
 	int x = 0, row = 0;
 	for (const std::string &t : texts) {
 		SIZE size = {};
-		GetTextExtentPoint32A(dc, t.c_str(), static_cast<int>(t.size()), &size);
+		const std::wstring wide = ui::W(t);
+		GetTextExtentPoint32W(dc, wide.c_str(), static_cast<int>(wide.size()), &size);
 		const int w = std::min(kPictureW, static_cast<int>(size.cx) + 2 * kPad);
 		if (x + w > kPictureW) {
 			x = 0;
@@ -63,8 +64,11 @@ bool Letter(const std::vector<std::string> &texts, int px, WorldLabels &out, std
 		HGDIOBJ oldBmp = SelectObject(dc, bmp);
 		SetBkMode(dc, TRANSPARENT);
 		SetTextColor(dc, RGB(255, 255, 255));
-		for (size_t i = 0; i < out.cells.size(); i++)
-			TextOutA(dc, out.cells[i].x + kPad, out.cells[i].y + kPad, texts[i].c_str(), static_cast<int>(texts[i].size()));
+		for (size_t i = 0; i < out.cells.size(); i++) {
+			const std::wstring wide = ui::W(texts[i]);
+			const RECT cell = {out.cells[i].x, out.cells[i].y, out.cells[i].x + out.cells[i].w, out.cells[i].y + out.cellH};
+			ExtTextOutW(dc, cell.left + kPad, cell.top + kPad, ETO_CLIPPED, &cell, wide.c_str(), static_cast<UINT>(wide.size()), nullptr);
+		}
 		GdiFlush();
 		const uint32_t *pixels = static_cast<const uint32_t *>(bits);
 		ink.resize(static_cast<size_t>(out.w) * out.h);
@@ -79,12 +83,14 @@ bool Letter(const std::vector<std::string> &texts, int px, WorldLabels &out, std
 }
 }
 
-bool WorldLabelsMake(const std::vector<std::string> &texts, int px, WorldLabels &out)
+bool WorldLabelsMake(const std::vector<std::string> &texts, const std::vector<uint32_t> &colors, int px, WorldLabels &out)
 {
 	std::vector<uint8_t> ink;
 	if (texts.empty() || px <= 0 || !Letter(texts, px, out, ink)) return false;
 	out.pixels.assign(ink.size(), 0);
-	for (const WorldLabels::Cell &c : out.cells) {
+	for (size_t n = 0; n < out.cells.size(); n++) {
+		const WorldLabels::Cell &c = out.cells[n];
+		const uint32_t rgb = n < colors.size() ? colors[n] : 0xffffff;
 		for (int y = c.y; y < c.y + out.cellH; y++) {
 			for (int x = c.x; x < c.x + c.w; x++) {
 				uint32_t rim = 0;
@@ -93,7 +99,8 @@ bool WorldLabelsMake(const std::vector<std::string> &texts, int px, WorldLabels 
 						rim = std::max<uint32_t>(rim, ink[static_cast<size_t>(sy) * out.w + sx]);
 				}
 				const size_t i = static_cast<size_t>(y) * out.w + x;
-				out.pixels[i] = rim << 24 | ink[i] * 0x010101u;
+				const auto part = [&](int shift) { return (rgb >> shift & 255) * ink[i] / 255 << shift; };
+				out.pixels[i] = rim << 24 | part(16) | part(8) | part(0);
 			}
 		}
 	}

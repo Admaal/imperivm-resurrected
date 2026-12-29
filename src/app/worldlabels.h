@@ -6,7 +6,8 @@
 #include <string>
 #include <vector>
 
-// Short texts (the respawn timers of the continuous zoom) lettered for the card: white figures in a black rim of a pixel, each in a cell
+// Short texts (the respawn timers of the continuous zoom, the names of the owners) lettered for the card: in UTF-8, white or each in its own
+// colour (0xRRGGBB, as many as texts) in a black rim of a pixel, each in a cell
 // of a picture of premultiplied BGRA. Render thread only.
 struct WorldLabels {
 	std::vector<uint32_t> pixels;
@@ -19,4 +20,4 @@ struct WorldLabels {
 };
 
 // `px`: the letters' height in the picture. False when Windows could not draw them.
-bool WorldLabelsMake(const std::vector<std::string> &texts, int px, WorldLabels &out);
+bool WorldLabelsMake(const std::vector<std::string> &texts, const std::vector<uint32_t> &colors, int px, WorldLabels &out);

@@ -203,6 +203,7 @@ const char *TipOf(const Row &r)
 	case kWeatherOften: return "How often the automatic weather brings rain or snow: at most once each half an hour of the match or each quarter, or each nine minutes. To see the same as the others, all of you need the same.";
 	case kDayLength: return "How long a whole day lasts: 8, 16 or 32 minutes of the match, a quarter of them of night. To see the same as the others, all of you need the same.";
 	case kWeatherVolume: return "The rain, the wind, the thunder and the crickets. At 0 they are not heard.";
+	case kOwnerNames: return "Over what is not yours, the name of the player it belongs to, in their color. Only over what you see now.";
 	case kUnitRoutes: return "What shows of the way the units you have selected will take: all of it, only where they are going, or nothing.";
 	case kModVersion: return "The version of Imperivm Resurrected you have installed.";
 	case kUpdates: return "What the mod does when a new version comes out.";
@@ -578,6 +579,11 @@ Page InterfacePage(const Values &v)
 	}
 	else map = {Toggle(v, "Animated strategic map", kLiveMap)};
 	if (LiveMap(v)) map.push_back(Toggle(v, "Settlement and army outlines", kOwnerOutlines));
+	if (LiveMap(v)) {
+		Row names = Combo(v, "Names of the owners", kOwnerNames);
+		names.items = {"No names", "Settlements", "Settlements and heroes"};
+		map.push_back(names);
+	}
 	Row routes = Combo(v, "Route of the selected units", kUnitRoutes);
 	routes.items = {"The whole way", "Only the destination", "Hidden"};
 	map.push_back(routes);

@@ -103,6 +103,8 @@ struct Config {
 	bool liveMap = true;
 	// [Map] MinimapRoutes: the supply routes and the route of what is selected show on the minimap too.
 	bool minimapRoutes = true;
+	// [Map] OwnerNames: whose the settlements and the heroes of the others are, over them (kOwnerNamesAll and the others of core/ownernames.h).
+	int ownerNames = 2;
 	// [Map] UnitRoutes: the route of what is selected (kUnitRoutesWhole and the others of game/unitroutes.h).
 	int unitRoutes = 0;
 	// [Map] DayNight and Weather: the hour and the weather the map is drawn in, on this PC (kDayCycle, kWeatherAuto and the others of game/sky.h).

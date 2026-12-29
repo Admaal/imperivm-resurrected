@@ -7,6 +7,7 @@
 #endif
 #include <windows.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -52,6 +53,13 @@ struct WorldTimer {
 	std::string text;
 };
 
+// How each player of the match is called and their colour (0xRRGGBB), by their index.
+struct WorldOwner {
+	std::string name;
+	uint32_t rgb = 0;
+};
+using WorldOwners = std::array<WorldOwner, 16>;
+
 // What the presenter draws with each picture: the objects of the match (null until one is read) and the strips of land at 1:1 near the
 // camera, in the map view (the game's logical pixels, exclusive).
 struct WorldFrame {
@@ -70,6 +78,8 @@ struct WorldFrame {
 	uint32_t clock = 0;
 	std::vector<SupplyRoute> routes;
 	std::vector<WorldTimer> timers;
+	// For the names over what they own (WorldScene::owned); null without them.
+	std::shared_ptr<const WorldOwners> owners;
 	// From the cave under the cursor, or selected, to the other one, at any z.
 	std::vector<SupplyRoute> caves;
 	// The cursor is over the map: what is about to be placed goes under it.

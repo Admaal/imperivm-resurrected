@@ -18,6 +18,7 @@
 #include "app/shaders.h"
 #include "app/worldlabels.h"
 #include "core/log.h"
+#include "core/ownernames.h"
 #include "game/routedots.h"
 #include "game/sky.h"
 #include "game/worldcam.h"
@@ -28,6 +29,7 @@
 #include "game/worldwater.h"
 #include "game/worldzoom.h"
 #include "hooks/displaymode.h"
+#include "ui/readableink.h"
 
 namespace {
 // A dot without an arrow has this angle or more (shaders/dot.hlsl).
@@ -67,6 +69,17 @@ template <class T> void SafeRelease(T *&p)
 		p = nullptr;
 	}
 }
+
+// Texts lettered on the card: what they are, their height and where each is in their picture.
+struct LabelSet {
+	ID3D11ShaderResourceView *srv = nullptr;
+	std::vector<std::string> texts;
+	std::vector<uint32_t> colors;
+	int px = 0;
+	WorldLabels labels;
+};
+// The names of the owners, against the timers' height, and how near two of the same owner's say it once, in logical pixels.
+constexpr float kOwnerNameSize = 0.9f, kOwnerNameReach = 110;
 
 struct Resources {
 	bool tried = false, ok = false;
@@ -130,8 +143,8 @@ struct Resources {
 	ID3D11Buffer *outlines = nullptr;
 	UINT outlineRoom = 0, outlineCount = 0;
 	int shapesW = 0, shapesH = 0;
-	// The respawn timers' letters: the texts they are of, their height and where each is in their picture.
-	ID3D11ShaderResourceView *labelsSrv = nullptr;
+	// The letters of the respawn timers and of the owners' names.
+	LabelSet timerLabels, nameLabels;
 	// The settlements on the minimap, what they were made of and their size.
 	ID3D11ShaderResourceView *placesSrv = nullptr;
 	std::vector<WorldDot> places;
@@ -140,9 +153,6 @@ struct Resources {
 	// Its heroes' mark, one for each colour, at this many pixels for one of the design size.
 	std::vector<std::pair<uint32_t, ID3D11ShaderResourceView *>> heroMarks;
 	float heroUnit = 0;
-	std::vector<std::string> labelTexts;
-	int labelsPx = 0;
-	WorldLabels labels;
 	UINT spriteRoom = 0, viewerRoom = 0, spriteCount = 0, viewerCount = 0;
 	uint64_t sceneSerial = 0, frameSerial = 0;
 	// The fog: the explored grid and what is seen now, in its cells.
@@ -299,14 +309,15 @@ void ReleaseMatch()
 	SafeRelease(g.marks);
 	SafeRelease(g.routes);
 	SafeRelease(g.dots);
-	SafeRelease(g.labelsSrv);
-	g.labelTexts.clear();
+	for (LabelSet *set : {&g.timerLabels, &g.nameLabels}) {
+		SafeRelease(set->srv);
+		*set = LabelSet();
+	}
 	SafeRelease(g.placesSrv);
 	g.places.clear();
 	g.placesRoutes.clear();
 	g.placesW = g.placesH = 0;
 	ReleaseHeroMarks();
-	g.labelsPx = 0;
 	g.markRoom = g.markCount = g.routeRoom = g.routeCount = g.dotRoom = g.dotCount = 0;
 	SafeRelease(g.sprites);
 	SafeRelease(g.landInstances);
@@ -1818,49 +1829,91 @@ void DrawQuad(ID3D11DeviceContext *ctx, const QuadConstants &c, ID3D11ShaderReso
 	ctx->Draw(4, 0);
 }
 
-// The timers' letters on the card, made again when a text or their height changes (about once a second while they show).
-bool MakeLabels(const std::vector<WorldTimer> &timers, int px)
+// Texts on the card, made again when one, its colour or their height changes (the timers' about once a second while they show).
+bool MakeLabels(LabelSet &set, std::vector<std::string> texts, std::vector<uint32_t> colors, int px)
 {
-	std::vector<std::string> texts;
-	for (const WorldTimer &timer : timers) texts.push_back(timer.text);
-	if (g.labelsPx == px && g.labelTexts == texts) return g.labelsSrv != nullptr;
-	g.labelTexts = std::move(texts);
-	g.labelsPx = px;
-	SafeRelease(g.labelsSrv);
-	if (!WorldLabelsMake(g.labelTexts, px, g.labels)) return false;
+	if (set.px == px && set.texts == texts && set.colors == colors) return set.srv != nullptr;
+	set.texts = std::move(texts);
+	set.colors = std::move(colors);
+	set.px = px;
+	SafeRelease(set.srv);
+	if (!WorldLabelsMake(set.texts, set.colors, px, set.labels)) return false;
 	D3D11_TEXTURE2D_DESC td = {};
-	td.Width = static_cast<UINT>(g.labels.w);
-	td.Height = static_cast<UINT>(g.labels.h);
+	td.Width = static_cast<UINT>(set.labels.w);
+	td.Height = static_cast<UINT>(set.labels.h);
 	td.MipLevels = 1;
 	td.ArraySize = 1;
 	td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
 	td.SampleDesc.Count = 1;
 	td.Usage = D3D11_USAGE_IMMUTABLE;
 	td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	const D3D11_SUBRESOURCE_DATA data = {g.labels.pixels.data(), static_cast<UINT>(g.labels.w * 4), 0};
+	const D3D11_SUBRESOURCE_DATA data = {set.labels.pixels.data(), static_cast<UINT>(set.labels.w * 4), 0};
 	ID3D11Texture2D *texture = nullptr;
-	const bool ok = SUCCEEDED(g.dev->CreateTexture2D(&td, &data, &texture)) && SUCCEEDED(g.dev->CreateShaderResourceView(texture, nullptr, &g.labelsSrv));
+	const bool ok = SUCCEEDED(g.dev->CreateTexture2D(&td, &data, &texture)) && SUCCEEDED(g.dev->CreateShaderResourceView(texture, nullptr, &set.srv));
 	SafeRelease(texture);
 	return ok;
 }
 
-// Each timer over its site, as tall on screen at any z as the names of the chat's marks, on whole pixels of the back buffer.
+// As tall on screen at any z as the names of the chat's marks.
+float LabelSize(const WorldGpuTarget &t) { return 15 * std::clamp(t.fh / 880.0f, 0.85f, 1.3f); }
+
+// A text with its foot's middle at (x, y) of the back buffer, on whole pixels.
+void DrawLabel(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const LabelSet &set, size_t index, float middle, float foot)
+{
+	const WorldLabels::Cell &cell = set.labels.cells[index];
+	const float w = static_cast<float>(cell.w), h = static_cast<float>(set.labels.cellH);
+	const float x = std::floor(middle - w / 2 + 0.5f), y = std::floor(foot - h + 0.5f);
+	if (x + w < 0 || y + h < 0 || x >= t.bbW || y >= t.bbH) return;
+	const float tw = static_cast<float>(set.labels.w), th = static_cast<float>(set.labels.h);
+	const QuadConstants c = {{x * 2 / t.bbW - 1, 1 - y * 2 / t.bbH, (x + w) * 2 / t.bbW - 1, 1 - (y + h) * 2 / t.bbH},
+		{cell.x / tw, cell.y / th, (cell.x + w) / tw, (cell.y + h) / th}, {tw, th, 0, t.brightness}, {1, 0, 0, 0}, {}};
+	DrawQuad(ctx, c, set.srv, g.premultiplied);
+}
+
+// Each timer over its site.
 void DrawTimers(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const std::vector<WorldTimer> &timers)
 {
 	if (timers.empty() || cam.Far() >= kWorldMarksFromZ) return;
-	const float size = 15 * std::clamp(t.fh / 880.0f, 0.85f, 1.3f);
-	if (!MakeLabels(timers, std::max(8, static_cast<int>(size * t.scale + 0.5f)))) return;
+	std::vector<std::string> texts;
+	for (const WorldTimer &timer : timers) texts.push_back(timer.text);
+	if (!MakeLabels(g.timerLabels, std::move(texts), {}, std::max(8, static_cast<int>(LabelSize(t) * t.scale + 0.5f)))) return;
 	float at[4];
 	CameraConstant(at, t, cam, false);
-	for (size_t i = 0; i < timers.size() && i < g.labels.cells.size(); i++) {
-		const WorldLabels::Cell &cell = g.labels.cells[i];
-		const float w = static_cast<float>(cell.w), h = static_cast<float>(g.labels.cellH);
-		const float x = std::floor(timers[i].x * at[0] + at[1] - w / 2 + 0.5f), y = std::floor(timers[i].y * at[3] + at[2] - h - 8 * t.scale + 0.5f);
-		if (x + w < 0 || y + h < 0 || x >= t.bbW || y >= t.bbH) continue;
-		const float tw = static_cast<float>(g.labels.w), th = static_cast<float>(g.labels.h);
-		const QuadConstants c = {{x * 2 / t.bbW - 1, 1 - y * 2 / t.bbH, (x + w) * 2 / t.bbW - 1, 1 - (y + h) * 2 / t.bbH},
-			{cell.x / tw, cell.y / th, (cell.x + w) / tw, (cell.y + h) / th}, {tw, th, 0, t.brightness}, {1, 0, 0, 0}, {}};
-		DrawQuad(ctx, c, g.labelsSrv, g.premultiplied);
+	for (size_t i = 0; i < timers.size() && i < g.timerLabels.labels.cells.size(); i++)
+		DrawLabel(ctx, t, g.timerLabels, i, timers[i].x * at[0] + at[1], timers[i].y * at[3] + at[2] - 8 * t.scale);
+}
+
+// Whose the heroes and the settlements are, over them; from afar the settlements alone. `back`: how much of the way to where they were
+// before.
+void DrawOwnerNames(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const std::vector<WorldOwned> &owned, const WorldOwners &owners, float back)
+{
+	if (owned.empty()) return;
+	std::vector<std::string> texts;
+	std::vector<uint32_t> colors;
+	for (const WorldOwner &o : owners) {
+		texts.push_back(o.name);
+		const COLORREF ink = ui::ReadableInk(RGB(o.rgb >> 16 & 255, o.rgb >> 8 & 255, o.rgb & 255), RGB(0, 0, 0));
+		colors.push_back(static_cast<uint32_t>(GetRValue(ink)) << 16 | static_cast<uint32_t>(GetGValue(ink)) << 8 | GetBValue(ink));
+	}
+	if (!MakeLabels(g.nameLabels, std::move(texts), std::move(colors), std::max(8, static_cast<int>(kOwnerNameSize * LabelSize(t) * t.scale + 0.5f)))) return;
+	float at[4];
+	CameraConstant(at, t, cam, false);
+	std::vector<OwnerLabel> labels;
+	for (const WorldOwned &o : owned) {
+		if ((!o.settlement && cam.Far() < kWorldArmiesFromZ) || o.owner < 0 || static_cast<size_t>(o.owner) >= g.nameLabels.labels.cells.size() || g.nameLabels.texts[o.owner].empty()) continue;
+		OwnerLabel l;
+		l.x = (o.x + o.backX * back) * at[0] + at[1];
+		l.y = (o.y + o.backY * back) * at[3] + at[2] - 4 * t.scale;
+		l.w = static_cast<float>(g.nameLabels.labels.cells[o.owner].w);
+		l.h = static_cast<float>(g.nameLabels.labels.cellH);
+		l.owner = o.owner;
+		l.settlement = o.settlement;
+		l.id = o.id;
+		labels.push_back(l);
+	}
+	OwnerNamesPlace(labels, kOwnerNameReach * t.scale);
+	for (const OwnerLabel &l : labels) {
+		if (l.shown) DrawLabel(ctx, t, g.nameLabels, static_cast<size_t>(l.owner), l.x, l.y);
 	}
 }
 
@@ -2244,6 +2297,7 @@ bool WorldGpuDraw(ID3D11Device *dev, ID3D11DeviceContext *ctx, const WorldGpuTar
 		DrawRoutes(ctx, t, cam, frame.caves, true);
 		if (frame.unitRoutes) DrawUnitRoutes(ctx, t, cam, *frame.unitRoutes, std::max(t.scale, 0.5f), frame.unitRoutesEnds, true);
 		DrawTimers(ctx, t, cam, frame.timers);
+		if (scene && scene->epoch == g.epoch && frame.owners) DrawOwnerNames(ctx, t, cam, scene->owned, *frame.owners, shown.back);
 		if (scene && scene->epoch == g.epoch) DrawIcons(ctx, t, cam, scene->icons, shown.back);
 		if (box) DrawBox(ctx, t, cam, crisp, box);
 	}

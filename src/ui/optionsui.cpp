@@ -251,6 +251,7 @@ void SetExtras(Values &v, const Config &c)
 	v.checks[kMinimap] = c.minimap;
 	v.checks[kMinimapRoutes] = c.minimapRoutes;
 	v.checks[kLiveMap] = c.liveMap;
+	v.combos[kOwnerNames] = c.ownerNames;
 	v.combos[kUnitRoutes] = c.unitRoutes;
 	v.combos[kDayNight] = c.dayNight;
 	v.combos[kWeather] = c.weather;
@@ -324,7 +325,7 @@ void CopyExtras(Values &to, const Values &from)
 	for (int id : {kPauseInBackground, kHealthBarHeroes, kChatBadges, kMatchFoundSound, kAlertFront, kAllyColors, kRespawnTimers, kOwnerOutlines, kMinimap, kMinimapRoutes, kLiveMap, kWeatherEffects}) CopyId(to.checks, from.checks, id);
 	CopyId(to.combos, from.combos, kHealthBars);
 	CopyId(to.combos, from.combos, kAllyPalette);
-	for (int id : {kUnitRoutes, kVoiceMode, kVoiceEnemies, kDayNight, kDayLength, kWeather, kWeatherOften, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
+	for (int id : {kOwnerNames, kUnitRoutes, kVoiceMode, kVoiceEnemies, kDayNight, kDayLength, kWeather, kWeatherOften, kAllySelf, kAllyAllies, kAllyEnemies}) CopyId(to.combos, from.combos, id);
 	CopyDisplayExtras(to, from);
 	CopyId(to.scrolls, from.scrolls, kZoomSpeed);
 	for (int id : kSoundScrolls) CopyId(to.scrolls, from.scrolls, id);
@@ -570,6 +571,8 @@ void CommitExtras(const Values &v)
 	c.minimap = CheckOr(v, kMinimap, c.minimap);
 	c.minimapRoutes = CheckOr(v, kMinimapRoutes, c.minimapRoutes);
 	c.liveMap = CheckOr(v, kLiveMap, c.liveMap);
+	const auto names = v.combos.find(kOwnerNames);
+	if (names != v.combos.end()) c.ownerNames = std::clamp(names->second, 0, 2);
 	const auto routes = v.combos.find(kUnitRoutes);
 	if (routes != v.combos.end()) c.unitRoutes = std::clamp(routes->second, 0, 2);
 	c.weatherEffects = CheckOr(v, kWeatherEffects, c.weatherEffects);
