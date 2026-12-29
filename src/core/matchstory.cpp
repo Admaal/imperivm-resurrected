@@ -166,6 +166,11 @@ void MatchStory::HeroDied(uint32_t key)
 	}
 }
 
+bool MatchStory::ThereAt(size_t place, uint32_t ms) const
+{
+	return place < places_.size() && (places_[place].sinceMs <= ms || places_[place].sinceMs == places_[0].sinceMs);
+}
+
 int MatchStory::OwnerAt(size_t place, uint32_t ms) const
 {
 	if (place >= places_.size()) return -1;

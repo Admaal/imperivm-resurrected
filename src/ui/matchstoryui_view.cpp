@@ -121,7 +121,7 @@ void PaintMap(Painter &p, const View &v, uint32_t now, int x, int y, int w, int 
 	// Nobody's first, then the rest, the cities over them.
 	for (int turn = 0; turn < 3; turn++) {
 		for (size_t i = 0; i < places.size(); i++) {
-			if (places[i].sinceMs > now) continue;
+			if (!story.ThereAt(i, now)) continue;
 			const int owner = story.OwnerAt(i, now);
 			if ((owner < 0 ? 0 : places[i].kind == kDotCity ? 2 : 1) != turn) continue;
 			PutMinimapMark(px, pw, ph, std::round(atX(places[i].x)), std::round(atY(places[i].y)), places[i].kind, kMarkUnit * p.s, owner < 0 ? kNobodyRgb : RgbOf(v, owner), owner < 0);

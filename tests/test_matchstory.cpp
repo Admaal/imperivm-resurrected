@@ -51,6 +51,21 @@ static void OwnerAtTime()
 	CHECK_EQ(s.OwnerAt(7, 0), -1);
 }
 
+static void PlacesFromTheStart()
+{
+	MatchStory s;
+	s.Start(700000);
+	s.SeePlace(700050, 0, 0, 5, 0);
+	s.SeePlace(700050, 900, 0, 5, 1);
+	s.SeePlace(800000, 1800, 0, 4, 1);
+	CHECK(s.ThereAt(0, 700000));
+	CHECK(s.ThereAt(1, 700000));
+	CHECK(!s.ThereAt(2, 799999));
+	CHECK(s.ThereAt(2, 800000));
+	CHECK(!s.ThereAt(3, 900000));
+	CHECK_EQ(s.OwnerAt(1, 700000), 1);
+}
+
 static void BattlesGroup()
 {
 	MatchStory s;
@@ -287,6 +302,7 @@ static void PlaybackTime()
 int main()
 {
 	OwnerAtTime();
+	PlacesFromTheStart();
 	BattlesGroup();
 	BiggestBattle();
 	HeroCredit();

@@ -77,6 +77,8 @@ public:
 	const std::vector<StoryBattle> &Battles() const { return battles_; }
 	const std::vector<StoryHero> &Heroes() const { return heroes_; }
 
+	// Whether it was there: those of the first look, a moment after the story starts, are from its start.
+	bool ThereAt(size_t place, uint32_t ms) const;
 	int OwnerAt(size_t place, uint32_t ms) const;
 	// Null without one large enough.
 	const StoryBattle *BiggestBattle() const;
