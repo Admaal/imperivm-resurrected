@@ -18,6 +18,7 @@ struct NativeTransfer {
 	DWORD lastClose = 0, seatsSince = 0, seatTick = 0;
 	int originalSeat = -1;
 	uint32_t custom[8] = {};
+	NickList nicks;
 	HostGuestReconnect reconnect;
 	DWORD requestAt = 0;
 	GameRoomSlot slots[8];
@@ -60,6 +61,7 @@ bool RestoreSeats(State &st, const GameRoomSnapshot &g)
 		const GameRoomSlot &old = move.slots[i], &s = g.slots[i];
 		if (!old.exists || !s.exists || s.scenario || (s.used && s.type == 3 && !s.local)) continue;
 		if (!s.local) {
+			st.aiNicks[i] = move.nicks[i];
 			const int type = old.type == 3 ? 0 : old.type;
 			if (type < 0 || type > 2 || (type == 1 && !s.aiAllowed)) continue;
 			if (s.type != type) {
@@ -223,6 +225,9 @@ bool StepHostRoom(State &st, bool active)
 		for (int i = 0; i < 8; i++) {
 			move.slots[i] = snap.slots[i];
 			move.custom[i] = CustomColorOf(st, snap, i);
+			if (snap.slots[i].type == 1) move.nicks[i] = SlotNick(st, snap, i);
+			// The number the host gave an AI without a name is not a name to keep.
+			if (AiNickIsNumber(move.nicks[i], TrAllLanguages("AI "), i)) move.nicks[i].clear();
 		}
 		st.setupDialog = 0;
 		st.dropOpen = false;

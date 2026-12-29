@@ -24,6 +24,8 @@ struct ChatEntry {
 	int scope = kChatAll;
 	int sender = -1;
 	std::string name;
+	// The game's own name for the sender, which says who they are; `name` is what is shown.
+	std::string account;
 	uint32_t rgb = 0xe8d8a0;
 	// The player a private line went to, for the lines the local player sent.
 	std::string toName;

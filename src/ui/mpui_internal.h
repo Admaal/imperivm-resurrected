@@ -30,6 +30,7 @@
 #include "game/cupmaps.h"
 #include "game/mapinfo.h"
 #include "game/mappreview.h"
+#include "game/playernick.h"
 #include "net/leagueclient.h"
 #include "net/mpsave.h"
 #include "net/steamnet.h"
@@ -58,7 +59,7 @@ enum Action {
 	kPickRow, kPickOk, kPickCancel,
 	kRecoverYes, kRecoverNo, kRejoinCancel, kRejoinClose,
 	kGKick, kGKickJoining, kVoiceMute, kPassOk, kPassCancel, kGSeat, kGMove, kGMoveTo, kGSwapAsk, kSwapAccept, kSwapDecline, kDropYes, kDropNo, kPassShow, kGSiteToggle, kGRuleToggle, kSpectate, kReturnGame,
-	kFieldPickSearch, kPickDelete, kPickDeleteYes, kPickDeleteNo, kGResync, kPatronLink, kProfile, kSteamProfile, kGTab, kFieldRoomName,
+	kFieldPickSearch, kPickDelete, kPickDeleteYes, kPickDeleteNo, kGResync, kPatronLink, kProfile, kSteamProfile, kGTab, kFieldRoomName, kFieldNick,
 	kLeagueLink, kLeagueOpen, kLeagueCancel, kLeagueUnlink,
 	kRankedAct,
 	kTourney, kFieldTourney, kFieldCupName, kFieldCupDescription, kFieldCupCode,
@@ -121,7 +122,7 @@ struct JoinFlowState {
 extern JoinFlowState g_flow;
 enum View { kViewList, kViewRanked, kViewCreate, kViewTournaments, kViewClans };
 
-enum Field { kNoField, kChatField, kNameField, kPassField, kJoinPassField, kSearchField, kPickSearchField, kRoomNameField, kTourneyField, kCupNameField, kCupDescriptionField, kCupCodeField, kRankedField,
+enum Field { kNoField, kChatField, kNameField, kPassField, kJoinPassField, kSearchField, kPickSearchField, kRoomNameField, kNickField, kTourneyField, kCupNameField, kCupDescriptionField, kCupCodeField, kRankedField,
 	kTeamNameField, kTeamSearchField, kCupTimeField, kSetupNameField, kClanSearchField, kClanFriendField, kClanNameField, kClanTagField, kClanHexField, kClanAboutField, kQuickField };
 
 enum { kPredTeam, kPredRace, kPredAi, kPredReady, kPredOptSel, kPredOptVal, kPredColor };
@@ -502,6 +503,13 @@ struct State {
 	int teamColorWant[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
 	// The colours picked outside the game's twelve, per slot (0xRRGGBB, 0 for none): the host's and an offline room's own table.
 	uint32_t customColors[8] = {};
+	// The player's own nickname and the names they give the AIs by slot (game/playernick.h), read once from the settings; the slot whose
+	// name is being written, and what is written.
+	bool nicksRead = false;
+	std::string ownNick;
+	NickList aiNicks;
+	int nickSlot = -1;
+	std::string nickInput;
 	// The colour menu shows the wheel; the colour on it, and the part being dragged with its hit.
 	bool colorWheel = false;
 	uint32_t colorTry = 0;
@@ -922,6 +930,14 @@ uint32_t CustomColorOf(const State &st, const GameRoomSnapshot &g, int slot);
 COLORREF SlotColor(const State &st, const GameRoomSnapshot &g, int slot);
 // The host takes the guests' colours and publishes them; every PC hands the room's colours to the match that starts next.
 void CustomColorsStep(State &st, const GameRoomSnapshot &g);
+// The name given to a slot's player in the room, empty for the usual one, and whether this player may write it.
+std::string SlotNick(const State &st, const GameRoomSnapshot &g, int slot);
+// An AI's: that name, or the one it has without it ("AI 6"); empty where the game names them.
+std::string AiSlotName(const State &st, const GameRoomSnapshot &g, int slot);
+bool NickSlotEditable(const State &st, const GameRoomSnapshot &g, int slot);
+// Keeps what was written for g_s.nickSlot, if anything.
+void NickCommit(State &st);
+void NicksStep(State &st, const GameRoomSnapshot &g);
 // Takes the wheel's colour for the slot of the colour menu, when no other player's is too close; false otherwise.
 bool UseCustomColor(State &st, int slot, uint32_t rgb);
 // A colour of the twelve for a slot: its own colour goes.

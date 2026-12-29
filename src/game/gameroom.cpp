@@ -31,6 +31,7 @@
 #include "game/roomreadyultimatum.h"
 #include "hooks/alerts.h"
 #include "game/roomname.h"
+#include "game/roomnames.h"
 #include "game/gamehook.h"
 #include "game/mappreview.h"
 #include "core/leaguemaps.h"
@@ -1334,6 +1335,7 @@ void GuardAiProfiles(void *dlg)
 
 void __fastcall HookBuildSettings(void *dlg, void *edx, void *settings)
 {
+	RoomNamesStarted();
 	GuardAiProfiles(dlg);
 	CivsBuildBegin();
 	g_origBuildSettings(dlg, edx, settings);

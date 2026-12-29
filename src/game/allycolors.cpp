@@ -88,8 +88,7 @@ void Redraw()
 	if (mgr) reinterpret_cast<Invalidate_t>(addr::kVisibleMgrInvalidateRect)(mgr, nullptr, reinterpret_cast<int *>(mgr + kVisibleScreenRect));
 }
 
-// The colours the room's players picked outside the game's twelve: room slot s plays the s-th entry of the settings that holds its
-// own index (as CivsBuildEnd finds a slot's player). Before the players are first read, so they are their real colours.
+// The colours the room's players picked outside the game's twelve. Before the players are first read, so they are their real colours.
 void ApplyRoomColors(const char *game)
 {
 	uint32_t rgb[kRoomColorSlots];
@@ -97,10 +96,7 @@ void ApplyRoomColors(const char *game)
 	const char *gs = *reinterpret_cast<const char *const *>(addr::kGameSettings);
 	if (!gs) return;
 	int entries[layout::kSettingsEntryCount];
-	int count = 0;
-	for (int i = 0; i < layout::kSettingsEntryCount; i++) {
-		if (At<int>(layout::SettingsEntry(gs, i), layout::kEntrySlot) == i) entries[count++] = i;
-	}
+	const int count = layout::RoomSlotPlayers(gs, entries);
 	for (int slot = 0; slot < kRoomColorSlots && slot < count; slot++) {
 		if (!rgb[slot]) continue;
 		char *player = const_cast<char *>(layout::PlayerAt(game, entries[slot]));

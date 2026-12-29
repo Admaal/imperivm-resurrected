@@ -76,6 +76,16 @@ inline char *SettingsEntry(char *settings, int index)
 	return settings + kSettingsEntries + static_cast<size_t>(index) * kSettingsEntrySize;
 }
 
+// The players of a room's slots, in their order: slot s plays the s-th entry of the settings that holds its own index. How many there are.
+inline int RoomSlotPlayers(const char *settings, int (&players)[kSettingsEntryCount])
+{
+	int count = 0;
+	for (int i = 0; i < kSettingsEntryCount; i++) {
+		if (Field<int>(SettingsEntry(settings, i), kEntrySlot) == i) players[count++] = i;
+	}
+	return count;
+}
+
 // The text of the game's std::string at `s`: in its buffer while the capacity is below 16, else behind its pointer.
 inline const char *StringChars(const char *s)
 {

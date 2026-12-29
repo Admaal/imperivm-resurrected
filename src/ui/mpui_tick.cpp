@@ -241,6 +241,7 @@ void MpUiGameThreadTick()
 			}
 			TeamColorsStep(g_s, snap);
 			CustomColorsStep(g_s, snap);
+			NicksStep(g_s, snap);
 			if (snap.online && !snap.host) {
 				if (!LocalReady(snap)) {
 					g_s.readySeen = false;

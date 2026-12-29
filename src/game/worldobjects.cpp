@@ -25,6 +25,7 @@
 #include "core/crashlog.h"
 #include "core/hull.h"
 #include "core/log.h"
+#include "core/ownernames.h"
 #include "core/workers.h"
 #include "game/chat.h"
 #include "game/gamelayout.h"
@@ -707,6 +708,8 @@ struct Obj {
 	uintptr_t update = 0;
 	// Its owner shares its sight with the local player.
 	bool shared = false;
+	// The index of its owner; -1 without one.
+	int owner = -1;
 	// An effect over another object, which hides with it: that object.
 	const char *follows = nullptr;
 	bool visual = false, visualHidden = false;
@@ -1016,6 +1019,7 @@ int ReadObject(const Context &c, char *obj, const ObjectKind &kind, const float 
 			}
 			if (o.script) {
 				const char *owner = Field<const char *>(obj, kObjOwner);
+				o.owner = owner ? Field<int>(owner, layout::kPlayerId) : -1;
 				o.health = Field<int>(obj, kObjHealth);
 				o.maxHealth = Field<int>(obj, kObjMaxHealth);
 				o.stamina = Field<int>(obj, kObjStamina);
@@ -2242,6 +2246,9 @@ struct Zone {
 std::vector<Zone> g_zones;
 // The colour of the line round each building of a settlement (WorldScene::outlines).
 std::unordered_map<const char *, uint32_t> g_buildingColors;
+// The central building of each settlement, for the name of its owner.
+std::unordered_set<const char *> g_centres;
+DWORD g_centresAt = 0;
 DWORD g_zonesAt = 0;
 
 struct Settlement {
@@ -2331,6 +2338,23 @@ bool EngineOutOfSight(const Context &c, const Settlement &s)
 		return ReadObject(c, s.buildings[i], kind, everywhere, false, o) <= 0 || !(o.shared || g_eyes.See(o.wx, o.wy));
 	}
 	return false;
+}
+
+void RefreshCentres(const Context &c)
+{
+	const DWORD now = GetTickCount();
+	if (g_centresAt && now - g_centresAt < kZonesEveryMs) return;
+	g_centresAt = now;
+	g_centres.clear();
+	static Settlement s;
+	for (int i = 0; i < kMostSettlements; i++) {
+		s = Settlement();
+		const int r = ReadSettlement(c, i, s);
+		if (r == 0) break;
+		if (r < 0) g_report.faults++;
+		// A siege engine is a settlement of its own.
+		if (r > 0 && s.centre && !IsEngine(s.centre)) g_centres.insert(s.centre);
+	}
 }
 
 void RefreshZones(const Context &c)
@@ -2776,6 +2800,8 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 		RefreshZones(c);
 		ColorBuildings();
 	}
+	const int names = GetConfig().ownerNames;
+	if (names != kOwnerNamesNone) RefreshCentres(c);
 	if (!minimap) g_dots.reset();
 	else if (c.everywhere) ReadDots(c);
 	scene->dots = g_dots;
@@ -2940,6 +2966,32 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 			g_items.resize(first);
 			continue;
 		}
+		const bool settlement = (o.flags & kFlagBuilding) && names != kOwnerNamesNone && g_centres.count(o.ptr);
+		if (settlement || ((o.flags & kFlagHero) && o.health > 0)) {
+			OwnerNameFacts facts;
+			facts.settlement = settlement;
+			facts.townHall = settlement && ClassOf(o.cls).place == kDotCity;
+			facts.nobody = o.owner < 0 || o.owner >= layout::kPlayerCount || !c.ownerColors[o.owner];
+			facts.inSight = (!c.vision || o.shared || g_eyes.See(o.wx, o.wy)) && Explored(c, o.wx, o.wy) > 0;
+			if (OwnerNameWanted(names, facts)) {
+				WorldOwned named;
+				named.x = static_cast<float>(f.px);
+				named.y = static_cast<float>(f.py + o.barY);
+				// Over the roof of the building.
+				if (settlement) {
+					for (const Layer &layer : stored.layers) {
+						WorldSprite s;
+						if (PlaceLayer(layer, f.px + layer.x, f.py + layer.y, false, s) > 0 && s.kind == kSpriteIndexed && s.w > 0) named.y = std::min(named.y, s.y);
+					}
+				}
+				named.backX = static_cast<int16_t>(backX);
+				named.backY = static_cast<int16_t>(backY);
+				named.owner = o.owner;
+				named.settlement = settlement;
+				named.id = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(o.ptr));
+				scene->owned.push_back(named);
+			}
+		}
 		if (const Fire fire = ClassOf(o.cls).fire; fire != Fire::kNone && Explored(c, o.wx, o.wy) > 0) {
 			FireSpot spot;
 			spot.fire = fire;
@@ -3048,6 +3100,8 @@ void WorldObjectsForget()
 	g_footprints.clear();
 	g_zones.clear();
 	g_zonesAt = 0;
+	g_centres.clear();
+	g_centresAt = 0;
 	g_dots.reset();
 	g_owned.clear();
 	g_unresolved.clear();

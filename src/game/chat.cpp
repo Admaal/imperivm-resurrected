@@ -28,6 +28,7 @@
 #include "game/worldcam.h"
 #include "game/controls.h"
 #include "game/gamelayout.h"
+#include "game/roomnames.h"
 #include "game/zoomview.h"
 #include "game/worldzoom.h"
 #include "hooks/hookcount.h"
@@ -170,7 +171,7 @@ ChatMatch Build(const RawMatch &raw)
 		if (!p.exists || !p.playable || i == raw.local) continue;
 		ChatPlayer cp;
 		cp.index = i;
-		cp.name = p.name;
+		cp.name = RoomNameShown(i, p.name);
 		cp.rgb = p.rgb;
 		cp.enemy = (raw.enemies & (1u << i)) != 0;
 		cp.human = p.human;
@@ -458,15 +459,16 @@ ChatEntry EntryOf(const RawChat &c)
 	int to = -1;
 	e.scope = ChatScopeOfMask(c.mask, c.sender, to);
 	e.sender = c.sender;
-	e.name = c.name;
+	e.name = RoomNameShown(c.sender, c.name);
+	e.account = c.name;
 	e.rgb = c.rgb;
-	if (e.scope == kChatPrivate && c.own && to >= 0 && to < kSlots) e.toName = c.names[to];
+	if (e.scope == kChatPrivate && c.own && to >= 0 && to < kSlots) e.toName = RoomNameShown(to, c.names[to]);
 	// Who watches sees every side's lines: an allies or private line names the players it went to.
 	if (c.watching && e.scope != kChatAll) {
 		for (int i = 0; i < kSlots; i++) {
 			if (i == c.sender || !(c.mask & (1u << i)) || !c.names[i][0]) continue;
 			if (!e.toName.empty()) e.toName += ", ";
-			e.toName += c.names[i];
+			e.toName += RoomNameShown(i, c.names[i]);
 		}
 	}
 	e.text = c.text;
@@ -733,7 +735,7 @@ void UpdateMarkLabels()
 				l.y = m.viewTop + (mark.y - raw.visible[1]) * (m.viewBottom - m.viewTop) / spanY;
 			}
 			if (!bigMap && (l.x < m.viewLeft || l.x >= m.viewRight || l.y < m.viewTop || l.y >= m.viewBottom)) continue;
-			l.name = p.name;
+			l.name = RoomNameShown(mark.sender, p.name);
 			labels.push_back(l);
 		}
 	}

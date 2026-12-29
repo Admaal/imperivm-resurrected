@@ -103,6 +103,8 @@ struct Config {
 	bool liveMap = true;
 	// [Map] MinimapRoutes: the supply routes and the route of what is selected show on the minimap too.
 	bool minimapRoutes = true;
+	// [Map] OwnerNames: whose the town halls and the heroes of the others are, over them (kOwnerNamesAll and the others of core/ownernames.h).
+	int ownerNames = 2;
 	// [Map] UnitRoutes: the route of what is selected (kUnitRoutesWhole and the others of game/unitroutes.h).
 	int unitRoutes = 0;
 	// [Map] DayNight and Weather: the hour and the weather the map is drawn in, on this PC (kDayCycle, kWeatherAuto and the others of game/sky.h).
@@ -133,6 +135,8 @@ struct Config {
 	// for this Windows user; here it is plain. Only the league client touches these, under its own lock.
 	std::string leagueUrl;
 	std::string leagueToken, leagueSteamId, leagueName;
+	// [Names]: the player's own nickname and the names they give the AIs, by slot, as game/playernick.h writes them.
+	std::string ownNick, aiNicks;
 	// [Tables]: how the player left the columns of each (core/tablelayout.h); empty while they are as they come.
 	std::string tableRooms, tableClans, tableCups, tableLeague, tableMembers;
 	// [League] OfferLink: Ranked and Tournaments offer to link the account until the player says "Not now".

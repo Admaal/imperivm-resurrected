@@ -68,6 +68,8 @@ struct OnlineLobby {
 	bool teamColors = false;
 	// The colours the players picked outside the game's twelve, per slot (0xRRGGBB, 0 for none): "pcolors".
 	std::vector<uint32_t> customColors;
+	// The names the host gave the AIs, by slot (game/playernick.h): "ainames".
+	std::string aiNames;
 	std::vector<int> saveRaces;
 	std::vector<OnlineMod> mods;
 	int optionalMods = 0;
@@ -102,6 +104,8 @@ long long NetLobbyElapsedMs(const OnlineLobby &lobby);
 struct OnlineMember {
 	uint64_t id = 0;
 	std::string name;
+	// The name they chose to show ("irnick" of the member, which only they can write); empty for none. `name` says who they are.
+	std::string nick;
 	int number = 0;
 	std::string route;
 	bool owner = false;
@@ -296,6 +300,9 @@ void SteamRequestColor(int slot, uint32_t rgb);
 bool SteamTakeColorRequest(int &slot, uint32_t &rgb);
 // The host: every slot's own colour, as "rrggbb" per slot separated by commas (empty for none).
 void SteamPublishCustomColors(const std::string &text);
+// The host's names for the AIs (NickListEncode), and this player's own nickname in the room.
+void SteamPublishAiNames(const std::string &text);
+void SteamPublishOwnNick(const std::string &nick);
 // The host sends the start countdown (ms >= 0) or its cancellation (ms < 0) to the other members of its Steam room. False when
 // this PC is not the owner of a Steam room.
 bool SteamSendRoomCountdown(unsigned seq, int ms);

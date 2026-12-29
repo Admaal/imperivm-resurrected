@@ -3,7 +3,10 @@
 // Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
 #include <array>
 
+#include "core/config.h"
 #include "game/roomcolors.h"
+#include "game/roomnames.h"
+#include "game/roomprefs.h"
 #include "ui/colorwheel.h"
 #include "ui/textedit.h"
 #include "MinHook.h"
@@ -453,6 +456,110 @@ void CustomColorsStep(State &st, const GameRoomSnapshot &g)
 	RoomColorsSet(table);
 }
 
+namespace {
+bool LoadsSave(const State &st, const GameRoomSnapshot &g)
+{
+	return g.online && (g.host ? !st.hostSave.name.empty() : !st.room.info.saveName.empty());
+}
+
+// The league and the tournaments know their players by their own names.
+bool LeagueRoom(const State &st)
+{
+	return st.room.id && !st.room.info.leagueTag.empty();
+}
+
+// A saved game's AIs have the names it was saved with.
+bool AisCanBeNamed(const State &st, const GameRoomSnapshot &g)
+{
+	return !LeagueRoom(st) && !LoadsSave(st, g) && (!g.online || st.room.id);
+}
+
+void ReadNicks(State &st)
+{
+	if (st.nicksRead) return;
+	st.nicksRead = true;
+	st.ownNick = NickClean(RoomPrefDecode(GetConfig().ownNick));
+	if (!NickListDecode(GetConfig().aiNicks, st.aiNicks)) LogW("room", "the names of the AIs in the settings cannot be read");
+}
+}
+
+std::string SlotNick(const State &st, const GameRoomSnapshot &g, int slot)
+{
+	if (slot < 0 || slot >= kNickSlots || !g.slots[slot].used || LeagueRoom(st)) return {};
+	const GameRoomSlot &s = g.slots[slot];
+	if (s.type == 1) {
+		if (!AisCanBeNamed(st, g)) return {};
+		if (!g.online || g.host) return st.aiNicks[slot];
+		NickList host;
+		NickListDecode(st.room.info.aiNames, host);
+		return host[slot];
+	}
+	if (s.local) return st.ownNick;
+	const uint64_t id = s.type == 3 && st.room.id ? MemberIdByName(st, s.name) : 0;
+	for (const OnlineMember &m : st.room.members) {
+		if (id && m.id == id) return m.nick;
+	}
+	return {};
+}
+
+std::string AiSlotName(const State &st, const GameRoomSnapshot &g, int slot)
+{
+	if (slot < 0 || slot >= kNickSlots || !g.slots[slot].used || g.slots[slot].type != 1 || !AisCanBeNamed(st, g)) return {};
+	return AiNickOrNumber(SlotNick(st, g, slot), Tr("AI "), slot);
+}
+
+bool NickSlotEditable(const State &st, const GameRoomSnapshot &g, int slot)
+{
+	if (slot < 0 || slot >= kNickSlots || !g.slots[slot].used || (g.online && !st.room.id)) return false;
+	const GameRoomSlot &s = g.slots[slot];
+	NickSeat seat;
+	seat.host = !g.online || g.host;
+	seat.local = s.local;
+	seat.ai = s.type == 1;
+	seat.ready = SlotFrozen(g, s);
+	seat.league = LeagueRoom(st);
+	return NickEditable(seat) && (!seat.ai || AisCanBeNamed(st, g));
+}
+
+void NickCommit(State &st)
+{
+	const int slot = st.nickSlot;
+	st.nickSlot = -1;
+	if (!NickSlotEditable(st, st.game, slot)) return;
+	const std::string nick = NickClean(st.nickInput);
+	std::string &kept = st.game.slots[slot].type == 1 ? st.aiNicks[slot] : st.ownNick;
+	if (kept == nick) return;
+	kept = nick;
+	MutableConfig().ownNick = RoomPrefEncode(st.ownNick);
+	MutableConfig().aiNicks = NickListEncode(st.aiNicks);
+	SaveConfig();
+	LogI("room", "slot %d %s", slot + 1, nick.empty() ? "has its usual name again" : "has a name of its own");
+}
+
+void NicksStep(State &st, const GameRoomSnapshot &g)
+{
+	ReadNicks(st);
+	// A click elsewhere takes the keyboard from the field: what was written stays.
+	if (st.nickSlot >= 0 && st.focus != kNickField) NickCommit(st);
+	else if (st.nickSlot >= 0 && !NickSlotEditable(st, g, st.nickSlot)) {
+		st.nickSlot = -1;
+		st.focus = kNoField;
+	}
+	NickList ais;
+	std::vector<RoomPerson> people;
+	for (int i = 0; i < kNickSlots; i++) {
+		const GameRoomSlot &s = g.slots[i];
+		if (!s.used) continue;
+		if (s.type == 1) ais[i] = AiSlotName(st, g, i);
+		else if (s.type == 3 || s.local) people.push_back({s.name, SlotNick(st, g, i)});
+	}
+	if (st.room.id && g.online) {
+		SteamPublishOwnNick(LeagueRoom(st) ? std::string() : st.ownNick);
+		if (g.host) SteamPublishAiNames(NickListEncode(ais));
+	}
+	RoomNamesSet(ais, people, LeagueRoom(st));
+}
+
 bool TeamColorsOn(const State &st, const GameRoomSnapshot &g)
 {
 	if (!g.active) return false;
@@ -529,6 +636,7 @@ bool RoomActionFrozen(const GameRoomSnapshot &g, int action, int arg)
 {
 	if (!g.online) return false;
 	switch (action) {
+	case kFieldNick:
 	case kGColor: return SlotFrozen(g, g.slots[arg & 7]);
 	case kGRuleToggle:
 	case kGSiteToggle:

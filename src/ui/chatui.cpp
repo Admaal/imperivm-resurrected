@@ -800,24 +800,24 @@ Line LineOf(const ChatEntry &e, int alpha)
 		l.atX = e.x;
 		l.atY = e.y;
 	}
-	if (!e.local && !e.name.empty()) {
+	if (!e.local && !e.account.empty()) {
 		for (const auto &b : g_s.badges) {
-			if (SamePlayerName(b.first, e.name)) l.badge = b.second;
+			if (SamePlayerName(b.first, e.account)) l.badge = b.second;
 		}
 		for (const auto &b : g_s.badges) {
-			if (!l.badge.Shown() && PlayerNameMatches(b.first, e.name)) l.badge = b.second;
+			if (!l.badge.Shown() && PlayerNameMatches(b.first, e.account)) l.badge = b.second;
 		}
 		for (const auto &c : g_s.clans) {
-			if (SamePlayerName(c.first, e.name)) l.clan = c.second;
+			if (SamePlayerName(c.first, e.account)) l.clan = c.second;
 		}
 		for (const auto &c : g_s.clans) {
-			if (!l.clan.Shown() && PlayerNameMatches(c.first, e.name)) l.clan = c.second;
+			if (!l.clan.Shown() && PlayerNameMatches(c.first, e.account)) l.clan = c.second;
 		}
 		for (const auto &pt : g_s.patrons) {
-			if (SamePlayerName(pt.first, e.name)) l.patron = pt.second;
+			if (SamePlayerName(pt.first, e.account)) l.patron = pt.second;
 		}
 		for (const auto &pt : g_s.patrons) {
-			if (l.patron == PatronTier::None && PlayerNameMatches(pt.first, e.name)) l.patron = pt.second;
+			if (l.patron == PatronTier::None && PlayerNameMatches(pt.first, e.account)) l.patron = pt.second;
 		}
 	}
 	return l;
