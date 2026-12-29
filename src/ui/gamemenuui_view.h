@@ -8,14 +8,15 @@
 #include <vector>
 
 #include "game/gamestats.h"
+#include "game/storywatch.h"
 #include "ui/uikit.h"
 
 namespace ui { struct PanelRender; }
 
 namespace gamemenuui {
 
-enum Action { kActNone, kActButton, kActYes, kActNo, kActCategory, kActView, kActMetric, kActZoomOut, kActGroup, kActPlayer, kActChartArea };
-enum StatsViewKind { kViewSummary, kViewPlayers, kViewTeams };
+enum Action { kActNone, kActButton, kActYes, kActNo, kActCategory, kActView, kActMetric, kActZoomOut, kActGroup, kActPlayer, kActChartArea, kActStoryPlay, kActStoryBar, kActStoryBattle };
+enum StatsViewKind { kViewSummary, kViewPlayers, kViewTeams, kViewStory };
 
 struct Row {
 	int id = 0;
@@ -25,6 +26,15 @@ struct Row {
 	bool startsGroup = false;
 };
 
+// Where the story of the match is: stopped at `at`, or playing from there since then (GetTickCount64).
+struct StoryPlayback {
+	uint32_t at = 0xffffffffu;
+	bool playing = false;
+	uint64_t since = 0;
+	// While the mouse holds its bar, the bar's edges in pixels of the screen.
+	int dragLeft = 0, dragRight = 0;
+};
+
 struct StatsFilters {
 	int view = kViewSummary, category = 0, metric = 0, group = 0;
 	uint32_t hidden = 0;
@@ -32,6 +42,7 @@ struct StatsFilters {
 	StatsWindow zoom;
 	// While the mouse is selecting a part of the chart, in pixels of the screen.
 	int dragStartX = -1, dragLeft = 0, dragRight = 0;
+	StoryPlayback story;
 };
 
 struct View {
@@ -44,6 +55,8 @@ struct View {
 	StatsFilters stats;
 	std::vector<int> statsPlayers;
 	std::shared_ptr<const StatsSnapshot> statsData;
+	// Null until the player's match is over.
+	std::shared_ptr<const StoryView> story;
 };
 
 constexpr int kMenuW = 460, kConfirmW = 560, kConfirmH = 220, kStatsW = 1040, kStatsH = 680;

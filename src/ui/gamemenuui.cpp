@@ -14,6 +14,7 @@
 #include "game/options.h"
 #include "ui/fullscreen.h"
 #include "ui/gamemenuui_view.h"
+#include "ui/matchstoryui_view.h"
 #include "ui/modui.h"
 #include "ui/mpui.h"
 #include "ui/savesui.h"
@@ -115,6 +116,7 @@ void ReadStatistics(void *dlg, View &v)
 	const int count = std::max(0, std::min(8, StatisticsPlayerCount(dlg)));
 	for (int row = 0; row < count; row++) v.statsPlayers.push_back(StatisticsPlayerIndex(dlg, row));
 	v.statsData = GameStatsSnapshot();
+	v.story = StoryWatchView();
 }
 
 StatsFilters OpeningFilters()
@@ -297,6 +299,7 @@ bool GameMenuUiHandleMessage(UINT msg, WPARAM wp, LPARAM lp)
 		std::lock_guard<std::mutex> lock(g_lock);
 		g_s.mouseDown = false;
 		FinishChartDrag(g_s.view, static_cast<short>(LOWORD(lp)));
+		g_s.view.stats.story.dragLeft = g_s.view.stats.story.dragRight = 0;
 		return true;
 	}
 	// A release another screen took leaves the flag up: it must not eat the release of a later click.
@@ -323,6 +326,7 @@ bool GameMenuUiHandleMessage(UINT msg, WPARAM wp, LPARAM lp)
 		std::lock_guard<std::mutex> lock(g_lock);
 		g_s.view.mouseX = at.x;
 		g_s.view.mouseY = at.y;
+		if (screen == kScreenStats) StoryDrag(g_s.view, at.x);
 		consumed = false;
 		break;
 	}
@@ -340,6 +344,7 @@ bool GameMenuUiHandleMessage(UINT msg, WPARAM wp, LPARAM lp)
 			g_s.view.stats.dragLeft = rect.left;
 			g_s.view.stats.dragRight = rect.right;
 		}
+		else if (action == kActStoryPlay || action == kActStoryBar || action == kActStoryBattle) StoryClick(g_s.view, action, rect, at.x);
 		else if (action == kActButton) clickId = arg;
 		else if (action == kActYes) clickId = kNativeYes;
 		else if (action == kActNo) clickId = kNativeNo;

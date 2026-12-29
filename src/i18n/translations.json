@@ -4730,5 +4730,14 @@
 {"en":"They have 7 days to answer and then 14 to play it. The league makes the room as soon as both clans have their players ready.","es":"Tienen 7 días para responder y luego 14 para jugarlo. La liga crea la sala en cuanto los dos clanes tengan a sus jugadores listos.","it":"Hanno 7 giorni per rispondere e poi 14 per giocarla. La lega crea la stanza appena entrambi i clan hanno i giocatori pronti."},
 {"en":"Waiting for everybody to accept...","es":"Esperando a que acepten todos...","it":"In attesa che tutti accettino..."},
 {"en":"Your game is on: go back to it.","es":"Tu partida sigue en marcha: vuelve a ella.","it":"La tua partita è in corso: torna a giocarla."},
-{"en":"This is the room of a clan battle: the league sets its options and its players.","es":"Esta es la sala de una batalla de clanes: la liga pone las opciones y los jugadores.","it":"Questa è la stanza di una battaglia tra clan: la lega imposta opzioni e giocatori."}
+{"en":"This is the room of a clan battle: the league sets its options and its players.","es":"Esta es la sala de una batalla de clanes: la liga pone las opciones y los jugadores.","it":"Questa è la stanza di una battaglia tra clan: la lega imposta opzioni e giocatori."},
+{"en":"Biggest battle","es":"Batalla más grande","it":"Battaglia più grande"},
+{"en":"There was no large battle.","es":"No hubo ninguna batalla grande.","it":"Non c'è stata nessuna grande battaglia."},
+{"en":"%s dead","es":"%s muertos","it":"%s morti"},
+{"en":"Troops lost by each side","es":"Tropas que perdió cada bando","it":"Truppe perse da ogni parte"},
+{"en":"Best hero","es":"Mejor héroe","it":"Miglior eroe"},
+{"en":"No hero's army killed anyone.","es":"Ningún héroe mató a nadie con su ejército.","it":"Nessun eroe ha ucciso qualcuno con il suo esercito."},
+{"en":"%s enemies killed with their army","es":"%s enemigos muertos con su ejército","it":"%s nemici uccisi con il suo esercito"},
+{"en":"Told from %s: the saved game did not have what came before.","es":"Se cuenta desde %s: la partida guardada no tenía lo anterior.","it":"Raccontata da %s: la partita salvata non aveva ciò che è venuto prima."},
+{"en":"Play back","es":"Reproducir","it":"Riproduci"}
 ]

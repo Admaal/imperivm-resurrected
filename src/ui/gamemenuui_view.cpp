@@ -10,6 +10,7 @@
 
 #include "ui/fullscreen.h"
 #include "ui/leagueui.h"
+#include "ui/matchstoryui_view.h"
 #include "ui/widgets.h"
 
 using namespace ui;
@@ -631,9 +632,14 @@ void PaintStatistics(Painter &p, const View &v)
 	if (hasData) {
 		for (const StatsTeam &team : StatsTeams(v.statsData->players)) anyTeam = anyTeam || team.members.size() > 1;
 	}
-	static const char *const kViewLabels[] = {"Summary", "Players", "Teams"};
-	const int viewCount = anyTeam ? 3 : 2, view = !anyTeam && v.stats.view == kViewTeams ? kViewPlayers : v.stats.view;
-	for (int i = 0; i < viewCount; i++) Chip(p, kMainX + i * (kViewW + 6), kChipsY, kViewW, kChipH, kViewLabels[i], view == i, kActView, i, v);
+	static const char *const kViewLabels[] = {"Summary", "Players", "Teams", "Map"};
+	const bool hasStory = hasData && v.story;
+	const int view = !anyTeam && v.stats.view == kViewTeams ? kViewPlayers : !hasStory && v.stats.view == kViewStory ? kViewSummary : v.stats.view;
+	int viewCount = 0;
+	for (const int kind : {kViewSummary, kViewPlayers, kViewTeams, kViewStory}) {
+		if ((kind == kViewTeams && !anyTeam) || (kind == kViewStory && !hasStory)) continue;
+		Chip(p, kMainX + viewCount++ * (kViewW + 6), kChipsY, kViewW, kChipH, kViewLabels[kind], view == kind, kActView, kind, v);
+	}
 
 	if (!hasData) {
 		p.Font(0);
@@ -641,6 +647,9 @@ void PaintStatistics(Painter &p, const View &v)
 	}
 	else if (view == kViewSummary) {
 		PaintSummary(p, v, players, kTabsY + 4, kBottom);
+	}
+	else if (view == kViewStory) {
+		PaintStory(p, v, kMainX, kTabsY + 4, kMainW, kBottom - kTabsY - 4);
 	}
 	else {
 		if (v.stats.zoom.to > v.stats.zoom.from) {

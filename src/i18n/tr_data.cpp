@@ -4738,5 +4738,14 @@ extern const TrRow kTrRows[] = {
 	{"Waiting for everybody to accept...", "Esperando a que acepten todos...", "In attesa che tutti accettino..."},
 	{"Your game is on: go back to it.", "Tu partida sigue en marcha: vuelve a ella.", "La tua partita è in corso: torna a giocarla."},
 	{"This is the room of a clan battle: the league sets its options and its players.", "Esta es la sala de una batalla de clanes: la liga pone las opciones y los jugadores.", "Questa è la stanza di una battaglia tra clan: la lega imposta opzioni e giocatori."},
+	{"Biggest battle", "Batalla más grande", "Battaglia più grande"},
+	{"There was no large battle.", "No hubo ninguna batalla grande.", "Non c'è stata nessuna grande battaglia."},
+	{"%s dead", "%s muertos", "%s morti"},
+	{"Troops lost by each side", "Tropas que perdió cada bando", "Truppe perse da ogni parte"},
+	{"Best hero", "Mejor héroe", "Miglior eroe"},
+	{"No hero's army killed anyone.", "Ningún héroe mató a nadie con su ejército.", "Nessun eroe ha ucciso qualcuno con il suo esercito."},
+	{"%s enemies killed with their army", "%s enemigos muertos con su ejército", "%s nemici uccisi con il suo esercito"},
+	{"Told from %s: the saved game did not have what came before.", "Se cuenta desde %s: la partida guardada no tenía lo anterior.", "Raccontata da %s: la partita salvata non aveva ciò che è venuto prima."},
+	{"Play back", "Reproducir", "Riproduci"},
 };
 extern const int kTrCount = sizeof(kTrRows) / sizeof(kTrRows[0]);
