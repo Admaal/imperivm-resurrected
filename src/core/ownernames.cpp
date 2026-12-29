@@ -50,6 +50,7 @@ void OwnerNamesPlace(std::vector<OwnerLabel> &labels, float reach, const OwnerNa
 			const auto in = std::find_if(placed.begin(), placed.end(), [&](const OwnerLabel *p) { return Overlap(*p, l); });
 			if (in == placed.end()) l.shown = true;
 			else l.y = (*in)->y - (*in)->h;
+			if (!Inside(l, area)) break;
 		}
 		if (l.shown) placed.push_back(&l);
 		else l.y = foot;

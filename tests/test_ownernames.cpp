@@ -104,6 +104,10 @@ void OutOfTheScreenTakesNoPart()
 	all = {Label(500, 4, 1, 1), Label(500, 14, 2, 2)};
 	OwnerNamesPlace(all, 90, kScreen);
 	CHECK(!all[0].shown && all[1].shown && std::fabs(all[1].y - 14) < 0.01f);
+	// One that would go over the edge is not told, so the next of its owner's is.
+	all = {Label(500, 14, 1, 1), Label(500, 14, 2, 2), Label(500, 70, 2, 3)};
+	OwnerNamesPlace(all, 90, kScreen);
+	CHECK(all[0].shown && !all[1].shown && all[2].shown);
 }
 
 }
