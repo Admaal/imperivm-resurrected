@@ -114,6 +114,12 @@ void UnnamedAiHasItsNumber()
 	CHECK_EQ(AiNickOrNumber("Juan Carlos", "IA ", 5), std::string("Juan Carlos"));
 	CHECK_EQ(AiNickOrNumber("", "IA ", 5), std::string("IA 6"));
 	CHECK_EQ(AiNickOrNumber(" \n", "AI ", 0), std::string("AI 1"));
+	const std::vector<std::string> prefixes = {"AI ", "IA "};
+	CHECK(AiNickIsNumber("AI 6", prefixes, 5));
+	CHECK(AiNickIsNumber("IA 6", prefixes, 5));
+	CHECK(!AiNickIsNumber("IA 6", prefixes, 4));
+	CHECK(!AiNickIsNumber("Juan Carlos", prefixes, 5));
+	CHECK(!AiNickIsNumber("", prefixes, 5));
 }
 
 void OnlyAStartedRoomNames()

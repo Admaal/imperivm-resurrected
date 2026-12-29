@@ -3,6 +3,8 @@
 // Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
 #include "game/playernick.h"
 
+#include <algorithm>
+
 #include "game/roomname.h"
 #include "game/roomprefs.h"
 
@@ -113,4 +115,9 @@ std::string AiNickOrNumber(const std::string &nick, const std::string &prefix, i
 {
 	const std::string given = NickClean(nick);
 	return given.empty() ? prefix + std::to_string(slot + 1) : given;
+}
+
+bool AiNickIsNumber(const std::string &nick, const std::vector<std::string> &prefixes, int slot)
+{
+	return std::any_of(prefixes.begin(), prefixes.end(), [&](const std::string &prefix) { return nick == AiNickOrNumber({}, prefix, slot); });
 }

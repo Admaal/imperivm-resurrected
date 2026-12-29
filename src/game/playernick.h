@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 // The names a room gives its players: the host names the AIs and every person names only themselves. An empty one is the usual name.
 constexpr int kNickSlots = 8;
@@ -23,6 +24,8 @@ bool NickListDecode(const std::string &text, NickList &nicks);
 
 // What an AI is called: the name it was given, or else `prefix` and the number of its slot as the room counts them ("AI 6").
 std::string AiNickOrNumber(const std::string &nick, const std::string &prefix, int slot);
+// Whether a name is only that number, with the prefix of any language: the host's may not be this player's.
+bool AiNickIsNumber(const std::string &nick, const std::vector<std::string> &prefixes, int slot);
 
 struct NickSeat {
 	bool host = false, local = false, ai = false;
