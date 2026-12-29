@@ -133,6 +133,8 @@ struct Config {
 	// for this Windows user; here it is plain. Only the league client touches these, under its own lock.
 	std::string leagueUrl;
 	std::string leagueToken, leagueSteamId, leagueName;
+	// [Names]: the player's own nickname and the names they give the AIs, by slot, as game/playernick.h writes them.
+	std::string ownNick, aiNicks;
 	// [Tables]: how the player left the columns of each (core/tablelayout.h); empty while they are as they come.
 	std::string tableRooms, tableClans, tableCups, tableLeague, tableMembers;
 	// [League] OfferLink: Ranked and Tournaments offer to link the account until the player says "Not now".

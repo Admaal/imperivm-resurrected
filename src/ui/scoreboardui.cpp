@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "game/gamestats.h"
+#include "game/roomnames.h"
 #include "net/matchseats.h"
 
 namespace {
@@ -50,7 +51,7 @@ std::shared_ptr<const ScoreboardView> Read(ScoreFigure figure, const std::array<
 		s.team = p.info.team;
 		s.value = samples[p.info.index].values[MetricOf(figure)];
 		s.rgb = p.info.rgb;
-		s.name = p.info.name;
+		s.name = RoomNameShown(p.info.index, p.info.name);
 		s.local = p.info.local;
 		s.out = p.state == 2;
 		s.roomTeam = p.roomTeam;

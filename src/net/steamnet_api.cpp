@@ -845,6 +845,30 @@ void SteamPublishCustomColors(const std::string &text)
 	Post([text] { PublishOwned("pcolors", text); });
 }
 
+void SteamPublishAiNames(const std::string &text)
+{
+	if (!SteamOnlineReady()) return;
+	static std::string pending;
+	static uint32_t pendingMembership = 0;
+	if (text == pending && SteamMembership() == pendingMembership) return;
+	pending = text;
+	pendingMembership = SteamMembership();
+	Post([text] { PublishOwned("ainames", text); });
+}
+
+void SteamPublishOwnNick(const std::string &nick)
+{
+	if (!SteamOnlineReady()) return;
+	static std::string pending;
+	static uint32_t pendingMembership = 0;
+	if (nick == pending && SteamMembership() == pendingMembership) return;
+	pending = nick;
+	pendingMembership = SteamMembership();
+	Post([nick] {
+		if (g_lobby) S.SteamAPI_ISteamMatchmaking_SetLobbyMemberData(g_steam.mm, g_lobby, "irnick", nick.c_str());
+	});
+}
+
 bool SteamTakeSeatRequest(uint64_t &member, int &slot)
 {
 	std::lock_guard<std::mutex> lock(g_seats.mx);

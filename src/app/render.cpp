@@ -62,6 +62,7 @@
 #include "game/cheats.h"
 #include "game/loadcurtain.h"
 #include "game/mapfog.h"
+#include "game/roomnames.h"
 #include "game/worldcam.h"
 #include "game/worldhooks.h"
 #include "game/worldzoom.h"
@@ -1044,6 +1045,7 @@ void GameThreadTicks()
 	LeagueDropUiGameTick();
 	LeagueSearchUiGameTick();
 	MainMenuUiGameTick();
+	RoomNamesGameTick();
 	AllyColorsGameTick();
 	DiplomacyUiGameTick();
 	ConquestUiGameTick();

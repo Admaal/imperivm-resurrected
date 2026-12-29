@@ -503,6 +503,7 @@
 {"en":"Password-protected room","es":"Sala con contraseña","it":"Stanza con password"},
 {"en":". Enter the password to join.","es":". Escribe la contraseña para entrar.","it":". Scrivi la password per entrare."},
 {"en":"Password","es":"Contraseña","it":"="},
+{"en":"Name of the AI","es":"Nombre de la IA","it":"Nome della IA"},
 {"en":"OK","es":"Aceptar","it":"Accetta"},
 {"en":"Search room, host or map...","es":"Buscar sala, anfitrión o mapa...","it":"Cerca stanza, host o mappa..."},
 {"en":"Refresh","es":"Actualizar","it":"Aggiorna"},

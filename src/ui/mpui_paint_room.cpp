@@ -386,6 +386,23 @@ void SlotCombo(Painter &p, const State &st, int x, int y, int w, const std::stri
 	PaintValueBox(p, st, x, y, w, text, ink, editable, open, kGDropOpen, DropArg(kind, slot));
 }
 
+// The name of a slot's player: a box that a click turns into a field when this player may write it.
+void PaintNick(Painter &p, const State &st, int slot, int x, int y, int w, const std::string &nick, const std::string &usual)
+{
+	const bool editable = NickSlotEditable(st, st.game, slot), focused = editable && st.focus == kNickField && st.nickSlot == slot;
+	if (focused) PaintField(p, st, x, y, w, kFieldH, st.nickInput, usual, true, kFieldNick);
+	else {
+		const bool hot = editable && p.Hover(x, y, w, kFieldH, st.mouseX, st.mouseY);
+		if (editable) p.Fill(x, y, w, kFieldH, pal::field);
+		p.Frame(x, y, w, kFieldH, !editable ? pal::hairline : hot ? pal::edgeHot : pal::edge);
+		p.Font(0);
+		const UINT line = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
+		if (nick.empty()) p.Text(x + 12, y, w - 20, kFieldH, usual, pal::textDim, line);
+		else TextAsIs(p, x + 12, y, w - 20, kFieldH, nick, pal::text, line);
+	}
+	if (editable) p.AddHit(x, y, w, kFieldH, kFieldNick, slot);
+}
+
 // Where each column of the player table starts; the player's column takes what the others leave.
 struct Columns {
 	int player = 0, playerW = 0, team = 0, teamW = 0, civ = 0, civW = 0, color = 0, colorW = 0, bonus = 0, bonusW = 0, status = 0, statusW = 0,
@@ -802,7 +819,11 @@ void PaintSlotRow(Painter &p, const State &st, const TableCtx &t, int i, const A
 		int sel = 0;
 		const std::vector<SlotChoice> choices = SlotChoices(g, s, sel);
 		const bool editable = g.host && !s.local && !load && choices.size() > 1 && !moving && !(g.online && LocalReady(g)) && !RankedRoomLocked(st);
-		SlotCombo(p, st, c.player, ctlY, std::min(300, nameRight - c.player), AiLevel(s), pal::text, kDropSlot, i, editable);
+		// Its name before the level, in the same place whether or not the row's button is out.
+		const bool named = !SlotNick(st, g, i).empty() || NickSlotEditable(st, g, i);
+		const int nickW = named ? std::max(110, std::min(220, c.playerW * 2 / 5)) : 0, comboX = c.player + (named ? nickW + 8 : 0);
+		if (named) PaintNick(p, st, i, c.player, ctlY, nickW, SlotNick(st, g, i), "Name of the AI");
+		SlotCombo(p, st, comboX, ctlY, std::max(60, std::min(300, nameRight - comboX)), AiLevel(s), pal::text, kDropSlot, i, editable);
 	}
 	else {
 		int whoW = nameRight - c.player;
@@ -813,7 +834,20 @@ void PaintSlotRow(Painter &p, const State &st, const TableCtx &t, int i, const A
 			p.TextCaps(nameRight - tagW, cy - 10, tagW, 20, tag, pal::redText, DT_RIGHT | DT_VCENTER | DT_SINGLELINE, 2);
 			whoW -= tagW + 12;
 		}
-		PaintWho(p, st, c.player, cy, whoW, who, SlotLabel(s), std::string(), pal::redText, true, kProfileRoomSlot + i, hovered);
+		// Under a nickname, who it is.
+		const std::string nick = SlotNick(st, g, i);
+		if (st.nickSlot == i && st.focus == kNickField) {
+			if (!PaintRoundAvatar(p, c.player, cy - kAvatar / 2, kAvatar, who)) PaintMonogram(p, c.player, cy - kAvatar / 2, kAvatar, Initials(s.name));
+			PaintNick(p, st, i, c.player + kAvatar + 8, ctlY, std::min(260, whoW - kAvatar - 8), nick, s.name);
+		}
+		else {
+			PaintWho(p, st, c.player, cy, whoW, who, nick.empty() ? SlotLabel(s) : nick, nick.empty() ? std::string() : s.name, pal::caption, false, kProfileRoomSlot + i, hovered);
+			if (NickSlotEditable(st, g, i) && !moving) {
+				const int nx = c.player + kAvatar + 8, nw = std::min(260, whoW - kAvatar - 8);
+				p.AddHit(nx, ctlY, nw, kFieldH, kFieldNick, i);
+				p.Frame(nx, ctlY, nw, kFieldH, p.Hover(nx, ctlY, nw, kFieldH, mx, my) ? pal::edgeHot : pal::hairline);
+			}
+		}
 	}
 	paintSeat();
 
@@ -1213,8 +1247,9 @@ void PaintLineup(Painter &p, const State &st, int x, int y, int w, int h)
 		const COLORREF color = SlotColor(st, g, slot);
 		PaintDisc(p, static_cast<float>(sx) + dot + 1, cy, dot, color, color);
 		// Only who plays: the table of players, over this card, has who is ready, the AI's level and the civilization.
-		std::string name = SlotLabel(s);
-		if (s.type == 1 && s.nameSel >= 0 && s.nameSel < static_cast<int>(s.nameItems.size())) {
+		const std::string nick = SlotNick(st, g, slot);
+		std::string name = nick.empty() ? SlotLabel(s) : nick;
+		if (nick.empty() && s.type == 1 && s.nameSel >= 0 && s.nameSel < static_cast<int>(s.nameItems.size())) {
 			const std::string &item = s.nameItems[s.nameSel];
 			const size_t open = item.find('(');
 			if (open != std::string::npos && open > 0) {

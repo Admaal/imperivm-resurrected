@@ -12,6 +12,7 @@
 #include "hooks/dmshim.h"
 #include "game/chatlog.h"
 #include "game/gameroom.h"
+#include "game/playernick.h"
 #include "net/vnet.h"
 #include "net/leaguepresence.h"
 #include "net/patrons.h"
@@ -305,6 +306,8 @@ void UpdateRoom()
 				continue;
 			}
 			m.name = Name(m.id);
+			// What another computer wrote: cleaned here again.
+			if (const char *nick = S.SteamAPI_ISteamMatchmaking_GetLobbyMemberData(g_steam.mm, g_lobby, m.id, "irnick")) m.nick = NickClean(nick);
 			m.number = atoi(Data(g_lobby, ("k:" + std::to_string(m.id)).c_str()).c_str());
 			m.owner = m.id == owner;
 			m.me = m.id == g_steam.me;

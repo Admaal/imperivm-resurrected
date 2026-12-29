@@ -173,6 +173,7 @@ OnlineLobby ReadLobby(uint64 id)
 	l.rules = static_cast<unsigned>(strtoul(Data(id, "rules").c_str(), nullptr, 16));
 	l.teamColors = Data(id, "tcol") == "1";
 	{
+		l.aiNames = Data(id, "ainames");
 		const std::string colors = Data(id, "pcolors");
 		for (size_t p = 0; !colors.empty() && p <= colors.size() && l.customColors.size() < 8;) {
 			const size_t q = colors.find(',', p);

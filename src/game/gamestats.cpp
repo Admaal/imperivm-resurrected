@@ -15,6 +15,7 @@
 #include "core/teamcolors.h"
 #include "game/allycolors.h"
 #include "game/gamelayout.h"
+#include "game/roomnames.h"
 #include "hooks/gameload.h"
 #include "core/winpath.h"
 #include "mods/modvars.h"
@@ -221,7 +222,7 @@ void Sample(const char *game, uint32_t clock)
 		g_history.Add(index, s);
 		StatsPlayerInfo &info = g_info[index];
 		info.index = index;
-		info.name = raw.name;
+		info.name = RoomNameShown(index, raw.name);
 		info.rgb = raw.rgb;
 		info.human = raw.human;
 		info.local = raw.local;

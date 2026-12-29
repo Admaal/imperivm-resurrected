@@ -95,10 +95,12 @@ void DoAction(int action, int arg)
 		return;
 	}
 	if (action != kChatFocus && action != kEmojiOpen && action != kEmojiClose && action != kEmojiTab && action != kEmojiPick && action != kEmojiForget && action != kFieldName && action != kFieldPass && action != kChatSend &&
-		action != kFieldJoinPass && action != kJoin && action != kFieldSearch && action != kPassShow && action != kFieldRoomName && action != kFieldTourney &&
+		action != kFieldJoinPass && action != kJoin && action != kFieldSearch && action != kPassShow && action != kFieldRoomName && action != kFieldNick && action != kFieldTourney &&
 		action != kFieldCupName && action != kFieldCupDescription && action != kFieldCupCode && action != kFieldRanked && action != kFieldTeamName &&
 		action != kFieldTeamSearch && action != kFieldCupTime && action != kFieldClanSearch && action != kFieldClanFriend && action != kFieldClanName &&
 		action != kFieldClanTag && action != kFieldClanHex && action != kFieldClanAbout && !(action == kClanAct && ClansKeepsField(arg))) {
+		// Now, not on the next tick: the action may be the ready check, which locks the names.
+		if (g_s.nickSlot >= 0) NickCommit(g_s);
 		g_s.focus = kNoField;
 	}
 	switch (action) {
@@ -627,6 +629,15 @@ void DoAction(int action, int arg)
 		if (g_s.focus != kRoomNameField) g_s.roomNameInput = g_s.room.info.name;
 		FocusField(kRoomNameField);
 		break;
+	case kFieldNick:
+		if (g_s.focus == kNickField && g_s.nickSlot == arg) break;
+		if (g_s.nickSlot >= 0) NickCommit(g_s);
+		if (!NickSlotEditable(g_s, g_s.game, arg)) break;
+		g_s.nickSlot = arg;
+		g_s.nickInput = SlotNick(g_s, g_s.game, arg);
+		g_s.dropOpen = false;
+		FocusField(kNickField);
+		break;
 	case kGTab:
 		g_s.roomTab = arg == 1 ? 1 : 0;
 		g_s.dropOpen = false;
@@ -1023,6 +1034,7 @@ std::string &FocusedText()
 	case kSearchField: return g_s.searchInput;
 	case kPickSearchField: return g_s.pickSearch;
 	case kRoomNameField: return g_s.roomNameInput;
+	case kNickField: return g_s.nickInput;
 	case kSetupNameField: return g_s.setupInput;
 	case kQuickField: return g_s.quick.text;
 	case kTourneyField:
@@ -1047,7 +1059,7 @@ int FieldOfAction(int action)
 {
 	return action == kChatFocus ? kChatField : action == kFieldName ? kNameField : action == kFieldPass ? kPassField
 		: action == kFieldJoinPass ? kJoinPassField : action == kFieldSearch ? kSearchField
-		: action == kFieldPickSearch ? kPickSearchField : action == kFieldRoomName ? kRoomNameField : action == kFieldTourney ? kTourneyField : action == kFieldCupName ? kCupNameField
+		: action == kFieldPickSearch ? kPickSearchField : action == kFieldRoomName ? kRoomNameField : action == kFieldNick ? kNickField : action == kFieldTourney ? kTourneyField : action == kFieldCupName ? kCupNameField
 		: action == kFieldCupDescription ? kCupDescriptionField : action == kFieldCupCode ? kCupCodeField : action == kFieldRanked ? kRankedField
 		: action == kFieldTeamName ? kTeamNameField : action == kFieldTeamSearch ? kTeamSearchField : action == kFieldCupTime ? kCupTimeField
 		: action == kFieldClanSearch ? kClanSearchField : action == kFieldClanFriend ? kClanFriendField : action == kFieldClanName ? kClanNameField
@@ -1058,7 +1070,7 @@ int ActionOfField(int field)
 {
 	return field == kChatField ? kChatFocus : field == kNameField ? kFieldName : field == kPassField ? kFieldPass
 		: field == kJoinPassField ? kFieldJoinPass : field == kSearchField ? kFieldSearch
-		: field == kPickSearchField ? kFieldPickSearch : field == kRoomNameField ? kFieldRoomName : field == kTourneyField ? kFieldTourney : field == kCupNameField ? kFieldCupName
+		: field == kPickSearchField ? kFieldPickSearch : field == kRoomNameField ? kFieldRoomName : field == kNickField ? kFieldNick : field == kTourneyField ? kFieldTourney : field == kCupNameField ? kFieldCupName
 		: field == kCupDescriptionField ? kFieldCupDescription : field == kCupCodeField ? kFieldCupCode : field == kRankedField ? kFieldRanked
 		: field == kTeamNameField ? kFieldTeamName : field == kTeamSearchField ? kFieldTeamSearch : field == kCupTimeField ? kFieldCupTime
 		: field == kClanSearchField ? kFieldClanSearch : field == kClanFriendField ? kFieldClanFriend : field == kClanNameField ? kFieldClanName
@@ -1100,7 +1112,7 @@ namespace mpui_impl {
 void TabStep(bool back)
 {
 	FocusItem cur = {g_s.tabAction, g_s.tabArg};
-	if (g_s.focus != kNoField) cur = {ActionOfField(g_s.focus), 0};
+	if (g_s.focus != kNoField) cur = {ActionOfField(g_s.focus), g_s.focus == kNickField ? g_s.nickSlot : 0};
 	const FocusItem next = FocusStep(FocusOrder(g_s.hits, TabSkip), cur, back);
 	if (next.action < 0) return;
 	g_s.focus = kNoField;
@@ -1117,7 +1129,7 @@ void FieldKey(UINT msg, WPARAM wp)
 {
 	std::string &text = FocusedText();
 	const int field = g_s.focus;
-	const size_t limit = TourneyOwnsField(field) ? TourneyFieldBytes(field) : field == kSetupNameField ? 48 : ClansOwnField(field) ? ClansFieldBytes(field) : 200;
+	const size_t limit = TourneyOwnsField(field) ? TourneyFieldBytes(field) : field == kSetupNameField ? 48 : field == kNickField ? kNickMaxBytes : ClansOwnField(field) ? ClansFieldBytes(field) : 200;
 	if (field == kClanAboutField && ClanWriteKey(msg, wp)) return;
 	if (msg == WM_CHAR) {
 		const bool typed = EditChar(text, g_s.edit, wp, limit);
@@ -1144,9 +1156,11 @@ void FieldKey(UINT msg, WPARAM wp)
 			if (!g_s.roomNameInput.empty() && g_s.roomNameInput != g_s.room.info.name) RenameRoom(g_s.roomNameInput);
 			g_s.focus = kNoField;
 		}
+		// NicksStep keeps what was written.
 		else g_s.focus = kNoField;
 	}
 	else if (wp == VK_ESCAPE) {
+		if (g_s.focus == kNickField) g_s.nickSlot = -1;
 		if (g_s.focus == kSetupNameField) DoAction(kSetupCancel, 0);
 		else if (g_s.focus == kPickSearchField && !g_s.pickSearch.empty()) {
 			g_s.pickSearch.clear();

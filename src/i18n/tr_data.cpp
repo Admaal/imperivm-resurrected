@@ -510,6 +510,7 @@ extern const TrRow kTrRows[] = {
 	{"Password-protected room", "Sala con contraseña", "Stanza con password"},
 	{". Enter the password to join.", ". Escribe la contraseña para entrar.", ". Scrivi la password per entrare."},
 	{"Password", "Contraseña", "="},
+	{"Name of the AI", "Nombre de la IA", "Nome della IA"},
 	{"OK", "Aceptar", "Accetta"},
 	{"Search room, host or map...", "Buscar sala, anfitrión o mapa...", "Cerca stanza, host o mappa..."},
 	{"Refresh", "Actualizar", "Aggiorna"},

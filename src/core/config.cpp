@@ -264,6 +264,8 @@ void LoadConfig()
 	g_config.rejoinTrace = ini.Flag("Debug", "RejoinTrace", IsBetaVersion(ModVersionText()));
 	g_config.dumpFiles = ini.Text("Debug", "Dump", "", kDumpText);
 	g_config.dumpAtStartup = ini.Text("Debug", "DumpAtStartup", "", kLongText);
+	g_config.ownNick = ini.Text("Names", "Own", "", kDeviceText);
+	g_config.aiNicks = ini.Text("Names", "Ai", "", kLongText);
 	g_config.tableRooms = ini.Text("Tables", "Rooms", "", kDeviceText);
 	g_config.tableClans = ini.Text("Tables", "Clans", "", kDeviceText);
 	g_config.tableCups = ini.Text("Tables", "Tournaments", "", kDeviceText);
@@ -429,6 +431,12 @@ void SaveConfig()
 		if (text.empty()) ini.Remove("Tables", key);
 		else ini.Write("Tables", key, text);
 	};
+	const auto writeNames = [&](const char *key, const std::string &text) {
+		if (text.empty()) ini.Remove("Names", key);
+		else ini.Write("Names", key, text);
+	};
+	writeNames("Own", g_config.ownNick);
+	writeNames("Ai", g_config.aiNicks);
 	writeTable("Rooms", g_config.tableRooms);
 	writeTable("Clans", g_config.tableClans);
 	writeTable("Members", g_config.tableMembers);

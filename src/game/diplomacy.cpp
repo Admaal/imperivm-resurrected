@@ -11,6 +11,7 @@
 #include "game/gamemenu.h"
 #include "game/gameroom.h"
 #include "game/gamehook.h"
+#include "game/roomnames.h"
 #include "mods/modoptions.h"
 
 #include <cstdint>
@@ -186,7 +187,7 @@ bool DiplomacyDialogRead(DiplomacyDialogState &out)
 		const RawRow &r = raw.rows[i];
 		DiplomacyRow row;
 		row.player = r.player;
-		row.name = r.name;
+		row.name = RoomNameShown(r.player, r.name);
 		row.rgb = Rgb555ToRgb(r.color);
 		row.ai = r.ai;
 		row.team = r.team;

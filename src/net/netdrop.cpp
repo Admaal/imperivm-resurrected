@@ -32,6 +32,7 @@
 #include "core/uiport.h"
 #include "game/gamelayout.h"
 #include "game/gamestats.h"
+#include "game/roomnames.h"
 #include "game/scriptevents.h"
 #include "net/steamnet.h"
 
@@ -214,7 +215,7 @@ void TellFarewell(int player)
 	const std::string name = NetDropPlayerName(player);
 	if (name.empty() || !g_farewells.insert(player).second) return;
 	LogI("match", "online game: player %d left, out of the match already", player);
-	ConsoleMessage(name + Tr(" has left the game."));
+	ConsoleMessage(RoomNameShown(player, name) + Tr(" has left the game."));
 }
 
 void OnDefeat(int player)
@@ -222,7 +223,7 @@ void OnDefeat(int player)
 	// A surrender has its own line.
 	if (g_surrendering || !*reinterpret_cast<void **>(addr::kTransport) || reinterpret_cast<IsDemo_t>(addr::kIsDemoPlayback)()) return;
 	const std::string name = NetDropPlayerName(player);
-	if (!name.empty()) ConsoleMessage(TrFmt("%s has been defeated.", {name}));
+	if (!name.empty()) ConsoleMessage(TrFmt("%s has been defeated.", {RoomNameShown(player, name)}));
 }
 
 // The other player of that one's alliance, from the game's state; -1 when there is none.
