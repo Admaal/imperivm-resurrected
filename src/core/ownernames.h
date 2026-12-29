@@ -26,6 +26,9 @@ struct OwnerLabel {
 	uint32_t id = 0;
 	bool shown = false;
 };
-// Which show, and how high: the settlements first; of the same owner's within `reach` only one; another owner's in the way goes over it, and
+struct OwnerNamesArea {
+	float left = 0, top = 0, right = 0, bottom = 0;
+};
+// Which show, and how high: only those with their middle in `area`, and the rest take no part. The settlements first; of the same owner's within `reach` only one; another owner's in the way goes over it, and
 // with no room there it does not show.
-void OwnerNamesPlace(std::vector<OwnerLabel> &labels, float reach);
+void OwnerNamesPlace(std::vector<OwnerLabel> &labels, float reach, const OwnerNamesArea &area);

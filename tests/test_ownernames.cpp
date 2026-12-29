@@ -38,6 +38,8 @@ void ShowsOthersInSight()
 	}
 }
 
+const OwnerNamesArea kScreen = {0, 0, 1000, 800};
+
 OwnerLabel Label(float x, float y, int owner, uint32_t id, bool settlement = false)
 {
 	OwnerLabel l;
@@ -54,39 +56,54 @@ OwnerLabel Label(float x, float y, int owner, uint32_t id, bool settlement = fal
 void OneForEachGroup()
 {
 	std::vector<OwnerLabel> all = {Label(100, 100, 1, 9), Label(130, 110, 1, 4), Label(600, 100, 1, 5)};
-	OwnerNamesPlace(all, 90);
+	OwnerNamesPlace(all, 90, kScreen);
 	// The lowest id of the group, whatever the order they come in.
 	CHECK(!all[0].shown && all[1].shown && all[2].shown);
 	std::vector<OwnerLabel> turned = {all[1], all[2], all[0]};
-	OwnerNamesPlace(turned, 90);
+	OwnerNamesPlace(turned, 90, kScreen);
 	CHECK(turned[0].shown && turned[1].shown && !turned[2].shown);
 	// Beside their owner's settlement, its name is enough.
 	all = {Label(100, 100, 1, 1), Label(120, 100, 1, 50, true)};
-	OwnerNamesPlace(all, 90);
+	OwnerNamesPlace(all, 90, kScreen);
 	CHECK(!all[0].shown && all[1].shown);
 }
 
 void AnotherOwnerGoesOver()
 {
 	std::vector<OwnerLabel> all = {Label(100, 100, 1, 1), Label(110, 104, 2, 2)};
-	OwnerNamesPlace(all, 90);
+	OwnerNamesPlace(all, 90, kScreen);
 	CHECK(all[0].shown && all[1].shown);
 	CHECK(std::fabs(all[0].y - 100) < 0.01f);
 	CHECK(all[1].y <= all[0].y - all[0].h);
 	// Far enough apart nothing moves.
 	all = {Label(100, 100, 1, 1), Label(100, 200, 2, 2)};
-	OwnerNamesPlace(all, 90);
+	OwnerNamesPlace(all, 90, kScreen);
 	CHECK(all[1].shown && std::fabs(all[1].y - 200) < 0.01f);
 	// Never one over another, however many there are.
 	all.clear();
 	for (int i = 0; i < 8; i++) all.push_back(Label(100.0f + i, 100, i, static_cast<uint32_t>(i)));
-	OwnerNamesPlace(all, 90);
+	OwnerNamesPlace(all, 90, kScreen);
 	int shown = 0;
 	for (size_t i = 0; i < all.size(); i++) {
 		shown += all[i].shown ? 1 : 0;
 		for (size_t k = 0; k < i; k++) CHECK(!all[i].shown || !all[k].shown || std::fabs(all[i].y - all[k].y) >= 16);
 	}
 	CHECK(shown >= 3 && shown < 8);
+}
+
+void OutOfTheScreenTakesNoPart()
+{
+	// The settlement over the edge does not leave the hero in sight without a name.
+	std::vector<OwnerLabel> all = {Label(500, -20, 1, 1, true), Label(500, 60, 1, 2)};
+	OwnerNamesPlace(all, 90, kScreen);
+	CHECK(!all[0].shown && all[1].shown);
+	all = {Label(-40, 300, 1, 1), Label(40, 300, 1, 2)};
+	OwnerNamesPlace(all, 90, kScreen);
+	CHECK(!all[0].shown && all[1].shown);
+	// Nor does it push another's.
+	all = {Label(500, 4, 1, 1), Label(500, 14, 2, 2)};
+	OwnerNamesPlace(all, 90, kScreen);
+	CHECK(!all[0].shown && all[1].shown && std::fabs(all[1].y - 14) < 0.01f);
 }
 
 }
@@ -96,5 +113,6 @@ int main()
 	ShowsOthersInSight();
 	OneForEachGroup();
 	AnotherOwnerGoesOver();
+	OutOfTheScreenTakesNoPart();
 	return test::Summary("ownernames");
 }

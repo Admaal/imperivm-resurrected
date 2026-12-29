@@ -1885,7 +1885,7 @@ void DrawTimers(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCa
 
 // Whose the heroes and the settlements are, over them; from afar the settlements alone. `back`: how much of the way to where they were
 // before.
-void DrawOwnerNames(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const std::vector<WorldOwned> &owned, const WorldOwners &owners, float back)
+void DrawOwnerNames(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const WorldCamSample &cam, const RECT &map, const std::vector<WorldOwned> &owned, const WorldOwners &owners, float back)
 {
 	if (owned.empty()) return;
 	std::vector<std::string> texts;
@@ -1911,7 +1911,8 @@ void DrawOwnerNames(ID3D11DeviceContext *ctx, const WorldGpuTarget &t, const Wor
 		l.id = o.id;
 		labels.push_back(l);
 	}
-	OwnerNamesPlace(labels, kOwnerNameReach * t.scale);
+	const OwnerNamesArea area = {t.marginX + map.left * t.scale, t.marginY + map.top * t.scale, t.marginX + map.right * t.scale, t.marginY + map.bottom * t.scale};
+	OwnerNamesPlace(labels, kOwnerNameReach * t.scale, area);
 	for (const OwnerLabel &l : labels) {
 		if (l.shown) DrawLabel(ctx, t, g.nameLabels, static_cast<size_t>(l.owner), l.x, l.y);
 	}
@@ -2297,7 +2298,7 @@ bool WorldGpuDraw(ID3D11Device *dev, ID3D11DeviceContext *ctx, const WorldGpuTar
 		DrawRoutes(ctx, t, cam, frame.caves, true);
 		if (frame.unitRoutes) DrawUnitRoutes(ctx, t, cam, *frame.unitRoutes, std::max(t.scale, 0.5f), frame.unitRoutesEnds, true);
 		DrawTimers(ctx, t, cam, frame.timers);
-		if (scene && scene->epoch == g.epoch && frame.owners) DrawOwnerNames(ctx, t, cam, scene->owned, *frame.owners, shown.back);
+		if (scene && scene->epoch == g.epoch && frame.owners) DrawOwnerNames(ctx, t, cam, frame.map, scene->owned, *frame.owners, shown.back);
 		if (scene && scene->epoch == g.epoch) DrawIcons(ctx, t, cam, scene->icons, shown.back);
 		if (box) DrawBox(ctx, t, cam, crisp, box);
 	}
