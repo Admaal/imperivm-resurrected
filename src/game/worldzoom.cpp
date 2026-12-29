@@ -40,6 +40,7 @@
 #include "game/worldhooks.h"
 #include "game/worldnear.h"
 #include "game/worldterrain.h"
+#include "game/zoomview.h"
 #include "hooks/displaymode.h"
 
 namespace {
@@ -313,6 +314,8 @@ std::vector<SupplyRoute> g_routes;
 std::vector<WorldTimer> g_timers;
 DWORD g_marksAt = 0;
 bool g_marksFailed = false;
+// Alt went down and nothing else since.
+bool g_altAlone = false;
 // The caves linked now (under the cursor, or selected).
 std::vector<SupplyRoute> g_caves;
 bool g_cavesFailed = false;
@@ -886,6 +889,54 @@ bool RefreshCaves()
 	return !same;
 }
 
+struct SkyFacts {
+	uint32_t clock = 0;
+	int races[layout::kPlayerCount] = {};
+};
+
+bool ReadSkyFacts(SkyFacts &f)
+{
+	__try {
+		const char *game = static_cast<const char *>(Game());
+		if (!game) return false;
+		f.clock = Field<uint32_t>(game, layout::kGameClock);
+		for (int i = 0; i < layout::kPlayerCount; i++) f.races[i] = Field<int>(layout::PlayerAt(game, i), layout::kPlayerRace);
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+}
+
+// How much of what falls is snow over the land that the camera shows. It follows the camera in kSnowFollowsMs, more or less.
+float SnowyNow(const WorldCamSample &s)
+{
+	const double kSnowFollowsMs = 250;
+	static uint64_t match = 0;
+	static int64_t at = 0;
+	static float snowy = 0;
+	const float hw = 0.5f * s.mw / s.zx, hh = 0.5f * s.mh / s.zy;
+	const float view[4] = {s.cx - hw, s.cy - hh, s.cx + hw, s.cy + hh};
+	const float there = SnowOf(WorldTerrainSnowIn(view));
+	const int64_t now = WorldCamNow();
+	const bool first = match != WorldZoomMatchSerial() || !at;
+	snowy = first ? there : snowy + (there - snowy) * static_cast<float>(1 - std::exp(-MsSince(at, now) / kSnowFollowsMs));
+	match = WorldZoomMatchSerial();
+	at = now;
+	return snowy;
+}
+
+// The sky of the match as this computer draws it; the light of day when it cannot be read.
+void SkyNow(WorldFrame &frame, const WorldCamSample &cam)
+{
+	SkyFacts f;
+	if (!ReadSkyFacts(f)) return;
+	const int bounds[4] = {g_cam.bounds.left, g_cam.bounds.top, g_cam.bounds.right, g_cam.bounds.bottom};
+	frame.clock = f.clock;
+	frame.sky = SkyAt(f.clock, SnowyNow(cam), SkySeed(bounds, f.races, layout::kPlayerCount), GetConfig().dayNight,
+		GetConfig().weatherEffects ? GetConfig().weather : kWeatherNone, GetConfig().weatherOften, GetConfig().dayLength);
+}
+
 void Capture(bool now, float toZ)
 {
 	perf::SpanTimer span(perf::kSpanScene);
@@ -927,9 +978,11 @@ void Capture(bool now, float toZ)
 	}
 	frame->serial = ++g_frameSerial;
 	frame->map = g_cam.map;
-	frame->bounds = g_cam.bounds;
+	// The classic map has no line round it: it fills the view, as the original did.
+	if (!g_cam.classic) frame->bounds = g_cam.bounds;
 	frame->scene = g_lastScene;
 	frame->water = WorldTerrainWaterNow();
+	SkyNow(*frame, s);
 	frame->fogShaded = WorldFogShaded();
 	if (minimap) {
 		frame->minimap = g_mini.at;
@@ -938,7 +991,7 @@ void Capture(bool now, float toZ)
 	}
 	if (marksZ < kWorldMarksFromZ) {
 		RefreshMarks();
-		frame->routes = g_routes;
+		if (!SupplyRoutesHidden()) frame->routes = g_routes;
 		frame->timers = g_timers;
 	}
 	RefreshCaves();
@@ -1283,8 +1336,33 @@ bool WorldZoomHandleMouse(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 	}
 }
 
+void WorldZoomNoteAlt(UINT msg, WPARAM wp, LPARAM lp)
+{
+	const bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+	if (down && wp == VK_MENU) {
+		// Held down it repeats (bit 30 set). AltGr comes with Ctrl.
+		if (!(lp & (1L << 30))) g_altAlone = GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0;
+	}
+	else if (down || msg == WM_KILLFOCUS || msg == WM_ACTIVATEAPP || (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEMOVE)) g_altAlone = false;
+}
+
+// Alt pressed and let go with nothing in between, while the map shows the supply routes.
+void AltLetGo()
+{
+	if (!std::exchange(g_altAlone, false) || !ControlsMapHasFocus()) return;
+	Ours ours;
+	const bool afar = g_cam.on && WorldCamAt(WorldCamNow()).Far() < kWorldMarksFromZ;
+	if (!afar && !ZoomViewOpen()) return;
+	SupplyRoutesToggleHidden();
+	if (afar) Capture(true);
+}
+
 bool WorldZoomHandleKey(UINT msg, WPARAM wp, LPARAM lp)
 {
+	if ((msg == WM_KEYUP || msg == WM_SYSKEYUP) && wp == VK_MENU) {
+		AltLetGo();
+		return false;
+	}
 	// The character of the key it took goes with it: that of Ctrl+M is the one of Enter.
 	static bool s_eatChar = false;
 	if (msg == WM_CHAR || msg == WM_SYSCHAR) return std::exchange(s_eatChar, false);

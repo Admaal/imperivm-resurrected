@@ -29,9 +29,11 @@
 #include "core/leagueseats.h"
 #include "core/buildid.h"
 #include "core/log.h"
+#include "core/perfstats.h"
 #include "core/simrounding.h"
 #include "mods/savelib.h"
 #include "mods/modoptions.h"
+#include "net/rejoin.h"
 #include "net/sharemsg.h"
 #include "net/steamnet.h"
 #include "i18n/tr.h"
@@ -271,7 +273,6 @@ const uint32_t kFarFromCopyMs = 150000;
 const DWORD kAskCopyMs = 8000;
 const size_t kCaptureChunk = 128;
 const uint32_t kRecordMs = 500;
-const int kRecordsAtOnce = 8;
 const DWORD kCopyAgainMs = 2000;
 // The size of a snapshot comes from the host: reserving more than this up front could throw out of the game's frame.
 const size_t kSnapReserveMax = 64 * 1024 * 1024;
@@ -317,6 +318,8 @@ struct Client {
 	uint32_t nextBucket = 0;
 	DWORD lastSend = 0, since = 0, lastWait = 0, copyAsked = 0, copySent = 0;
 	bool seen = false;
+	// To start again from a copy of the match as it is since the players loaded it again.
+	bool renew = false;
 };
 struct Host {
 	bool armed = false;
@@ -324,6 +327,7 @@ struct Host {
 	std::vector<SpectatorRecord> recs;
 	std::vector<CamSample> cams;
 	size_t captured = 0;
+	SpectatorPace pace;
 	std::map<uint64_t, Client> clients;
 	uint32_t lastClock = 0;
 	uint32_t visible = 0;
@@ -332,6 +336,9 @@ struct Host {
 	spectatorpov::Timeline pov[spectatorpov::kPlayers];
 	DWORD armedAt = 0;
 	bool copyWanted = false;
+	// The players are loading the match again, for one who comes back or to repair it: the broadcast waits for them.
+	bool reloading = false, gone = false;
+	uint32_t renewFrom = 0;
 } g_h;
 // Copies of the match being played, for whoever starts watching, and of the one being watched, to go back. Never destroyed: at the exit of the
 // game the thread that compresses is gone and waiting for it would not end.
@@ -490,8 +497,50 @@ void HostFinish()
 	g_h.game = nullptr;
 	g_h.recs.clear();
 	g_h.captured = 0;
+	g_h.reloading = g_h.gone = false;
 	g_hostShelf.Clear();
 	for (auto &kv : g_h.clients) kv.second.state = 0;
+}
+
+// The match the players loaded again is the one being broadcast. The spectators did not load it: they go on with its orders until there is a
+// copy of it from after that, so that nothing they had differently lasts.
+void HostGoOn(uint8_t *game)
+{
+	g_h.reloading = g_h.gone = false;
+	g_h.game = game;
+	g_h.match = static_cast<uint64_t>(SteamGameStartedAtMs());
+	const bool goesOn = SpectatorHistoryGoesOn(g_h.recs, g_h.captured, BucketCount(game), [game](size_t i) { return BucketTickAt(game, i); });
+	LogI("spectator", "the match was loaded again at tick %u (%u buckets, %u copied, %u spectators); the broadcast %s", At<uint32_t>(game, kGameTick),
+		static_cast<unsigned>(BucketCount(game)), static_cast<unsigned>(g_h.captured), static_cast<unsigned>(g_h.clients.size()), goesOn ? "goes on" : "starts again");
+	g_h.copyWanted = true;
+	g_h.renewFrom = At<uint32_t>(game, kGameTick);
+	if (!goesOn) {
+		g_h.recs.clear();
+		g_h.captured = 0;
+		g_hostShelf.Clear();
+	}
+	for (auto &kv : g_h.clients) {
+		Client &c = kv.second;
+		if (c.state != 2) continue;
+		c.renew = goesOn;
+		c.copyAsked = 0;
+		if (!goesOn) c.state = 1;
+	}
+}
+
+// Whether the match being broadcast is out of sight only while it is loaded again.
+bool HostWaitsForReload(uint8_t *game)
+{
+	const bool reloading = RejoinReloading();
+	g_h.reloading = g_h.reloading || reloading;
+	if (!g_h.reloading || IsDemo()) return false;
+	// The new one may be where the old one was in memory.
+	g_h.gone = g_h.gone || game != g_h.game;
+	if (reloading) return true;
+	if (!game) return false;
+	if (g_h.gone) HostGoOn(game);
+	else g_h.reloading = false;
+	return true;
 }
 
 void HostHello(uint64_t peer, const std::string &hello, bool open, int delaySec)
@@ -508,8 +557,8 @@ void HostHello(uint64_t peer, const std::string &hello, bool open, int delaySec)
 	}
 	// The rest is the gameplay key and, after another tab, the SHA-256 of the viewer's mod DLL.
 	const std::string rest = tab == std::string::npos ? "" : hello.substr(tab + 1);
-	const size_t tab2 = rest.find('\t');
-	const std::string key = rest.substr(0, tab2), build = tab2 == std::string::npos ? "" : rest.substr(tab2 + 1), own = SteamOwnGameplayKey();
+	const size_t tab2 = rest.find('\t'), tab3 = tab2 == std::string::npos ? tab2 : rest.find('\t', tab2 + 1);
+	const std::string key = rest.substr(0, tab2), build = tab2 == std::string::npos ? "" : rest.substr(tab2 + 1, tab3 == std::string::npos ? tab3 : tab3 - tab2 - 1), own = SteamOwnGameplayKey();
 	if (!BuildSha256().empty() && CompareBuilds(BuildSha256(), build) != BuildMatch::kSame) {
 		Send(peer, kSpNo, TrFmt("That room uses another build of Imperivm Resurrected %s. Both must install the same build.", {ModVersionText()}));
 		LogW("spectator", "%llu runs %s and this game %s; not accepted", peer, build.empty() ? "no announced build" : ("the build " + BuildShortId(build)).c_str(),
@@ -525,10 +574,29 @@ void HostHello(uint64_t peer, const std::string &hello, bool open, int delaySec)
 		Send(peer, kSpNo, "There are too many spectators.");
 		return;
 	}
+	const bool known = g_h.clients.count(peer) != 0;
 	Client &c = g_h.clients[peer];
 	c.id = peer;
 	c.since = GetTickCount();
+	// One whose connection was cut has the match open, and only lacks what was played since.
+	if (tab3 != std::string::npos && g_h.armed) {
+		const uint32_t bucket = static_cast<uint32_t>(strtoul(rest.c_str() + tab3 + 1, nullptr, 10));
+		const int from = SpectatorRecordFrom(g_h.recs, bucket);
+		if (from >= 0) {
+			c.next = static_cast<size_t>(from);
+			c.nextBucket = bucket;
+			c.state = 2;
+			if (!known) {
+				for (unsigned i = 0; i < spectatorpov::kPlayers; ++i) c.povNext[i] = g_h.pov[i].StartAt(g_h.visible);
+				std::lock_guard<std::mutex> lock(g_camMx);
+				while (c.camNext < g_h.cams.size() && g_h.cams[c.camNext].clock + kCamsBackMs < g_h.visible) c.camNext++;
+			}
+			LogI("spectator", "%llu is back and goes on from bucket %u", peer, bucket);
+			return;
+		}
+	}
 	c.state = g_h.armed ? 1 : 0;
+	c.copyAsked = 0;
 	std::string ok = std::to_string(delaySec * 1000) + "\t" + (g_h.armed ? "1" : "0");
 	Send(peer, kSpOk, ok);
 	LogI("spectator", "%llu watches the game (delay %d s, %s)", peer, delaySec, g_h.armed ? "already started" : "not started yet");
@@ -540,12 +608,11 @@ void HostResend(uint64_t peer, const std::string &data)
 	uint32_t from = 0;
 	const auto it = g_h.clients.find(peer);
 	if (it == g_h.clients.end() || it->second.state != 2 || !ReadSpectatorWord(data, pos, from)) return;
-	Client &c = it->second;
-	for (size_t i = 0; i < g_h.recs.size(); i++) {
-		if (g_h.recs[i].first != from) continue;
+	const int at = SpectatorRecordFrom(g_h.recs, from);
+	if (at >= 0) {
 		LogI("spectator", "%llu lost data from bucket %u: sending it again", peer, from);
-		c.next = i;
-		c.nextBucket = from;
+		it->second.next = static_cast<size_t>(at);
+		it->second.nextBucket = from;
 		return;
 	}
 	LogW("spectator", "%llu asked for bucket %u again, which the host no longer has", peer, from);
@@ -558,7 +625,8 @@ void HostTick(std::deque<Msg> &msgs)
 	int delaySec = 0;
 	const bool open = SteamSpectatorsOpen(delaySec);
 	uint8_t *game = Game();
-	if (g_h.game && (game != g_h.game || IsDemo() || static_cast<uint64_t>(SteamGameStartedAtMs()) != g_h.match)) HostFinish();
+	const bool waits = g_h.game && HostWaitsForReload(game);
+	if (g_h.game && !waits && (game != g_h.game || IsDemo() || static_cast<uint64_t>(SteamGameStartedAtMs()) != g_h.match)) HostFinish();
 	for (const Msg &m : msgs) {
 		if (m.type == kSpHello) HostHello(m.peer, m.data, open, delaySec);
 		else if (m.type == kSpBye) {
@@ -603,24 +671,25 @@ void HostArmIfStarted(bool open, uint8_t *game)
 	LogD("spectator", "starting to copy the game for whoever watches");
 }
 
-// A record goes out whole, once its last order is visible: the ones that are not yet go in small ones, and none goes over the moment of a copy.
-size_t RecordEnd(uint8_t *game, size_t first, size_t count)
+// A record goes out whole, once its last order is visible: the ones after `due`, what the delay lets be seen by now, go in small ones, and none goes
+// over the moment of a copy.
+size_t RecordEnd(uint8_t *game, size_t first, size_t count, uint32_t due)
 {
 	size_t most = std::min(count, first + kCaptureChunk);
 	if (const uint32_t copy = g_hostShelf.Boundary(static_cast<uint32_t>(first))) most = std::min<size_t>(most, copy);
 	const uint32_t from = BucketTickAt(game, first);
 	size_t last = first + 1;
-	while (last < most && (BucketTickAt(game, last) <= g_h.visible || BucketTickAt(game, last) - from < kRecordMs)) last++;
+	while (last < most && (BucketTickAt(game, last) <= due || BucketTickAt(game, last) - from < kRecordMs)) last++;
 	return last;
 }
 
-void HostCapture(uint8_t *game)
+void HostCapture(uint8_t *game, uint32_t due)
 {
 	const size_t n = BucketCount(game);
 	if (g_h.captured >= n) return;
 	EnsureScratchDir();
 	const std::string vfs = ScratchVfs("bucket.tmp");
-	const size_t first = g_h.captured, last = RecordEnd(game, first, n);
+	const size_t first = g_h.captured, last = RecordEnd(game, first, n, due);
 	SpectatorRecord r;
 	r.first = static_cast<uint32_t>(first);
 	r.count = static_cast<uint32_t>(last - first);
@@ -650,12 +719,18 @@ void HostShelve(uint8_t *game)
 	if (tick) g_hostShelf.Tick(tick, std::exchange(g_h.copyWanted, false));
 }
 
-// The orders before the copy the first spectator starts from are of no use.
+// With nobody watching yet, the orders before the copy the next spectator starts from are of no use, nor are the ones kept for those who left.
 void HostSkipOrders(uint32_t visible)
 {
 	uint32_t at = 0, played = 0;
 	bool ready = false;
-	if (!g_h.captured && g_h.recs.empty() && g_hostShelf.Newest(visible, at, played, ready)) g_h.captured = played;
+	for (const auto &kv : g_h.clients) {
+		if (kv.second.state == 2) return;
+	}
+	if (!g_hostShelf.Newest(visible, at, played, ready) || played <= g_h.captured) return;
+	g_h.recs.clear();
+	g_h.captured = played;
+	g_h.pace = {};
 }
 
 // The newest copy before the moment a spectator goes back to.
@@ -676,21 +751,21 @@ void HostSendCopy(uint64_t peer, const std::string &data)
 	LogI("spectator", "copy of the match at tick %u sent to %llu, who goes back to %u (%u bytes)", at, peer, tick, static_cast<unsigned>(packed.size()));
 }
 
-// Whether the copy this spectator starts from is still to come: with no delay the last one may be a minute old.
-bool HostWaitsForCopy(Client &c, uint8_t *game, uint32_t visible, uint32_t delayMs)
+// Whether the copy this spectator starts from is still to come: with no delay the last one may be a minute old. The orders up to it have to be copied too.
+bool HostWaitsForCopy(Client &c, uint8_t *game, uint32_t visible, uint32_t due, uint32_t delayMs)
 {
 	uint32_t at = 0, played = 0;
 	bool ready = false;
 	const DWORD now = GetTickCount();
-	const bool any = g_hostShelf.Newest(visible, at, played, ready);
+	const bool any = g_hostShelf.Newest(due, at, played, ready);
 	if (!c.copyAsked) {
 		c.copyAsked = now | 1;
-		if (!delayMs && !GamePaused(game) && visible - (any ? at : 0) > kFreshCopyMs) {
+		if (!delayMs && !GamePaused(game) && due - (any ? at : 0) > kFreshCopyMs) {
 			g_h.copyWanted = true;
 			return true;
 		}
 	}
-	return static_cast<int>(now - c.copyAsked) < static_cast<int>(kCopyWaitMs) && (g_h.copyWanted || (any && !ready));
+	return static_cast<int>(now - c.copyAsked) < static_cast<int>(kCopyWaitMs) && (g_h.copyWanted || (any && (!ready || at > visible)));
 }
 
 void HostDrive(std::deque<Msg> &msgs)
@@ -700,11 +775,17 @@ void HostDrive(std::deque<Msg> &msgs)
 	const bool open = SteamSpectatorsOpen(delaySec);
 	uint8_t *game = Game();
 	HostArmIfStarted(open, game);
-	if (!g_h.armed || !game) return;
+	if (!g_h.armed || !game || game != g_h.game) return;
 	const uint32_t clock = At<uint32_t>(game, kGameTick), delayMs = static_cast<uint32_t>(delaySec) * 1000;
+	const uint32_t due = clock > delayMs ? clock - delayMs : 0;
 	if (!g_h.clients.empty()) {
-		HostSkipOrders(clock > delayMs ? clock - delayMs : 0);
-		for (int i = 0; i < kRecordsAtOnce && g_h.captured < BucketCount(game); i++) HostCapture(game);
+		HostSkipOrders(due);
+		// One at a time and with rests: this is the thread the players' turns go through, and whoever comes in late has minutes of orders to copy.
+		const double now = perf::QpcMs();
+		if (g_h.captured < BucketCount(game) && g_h.pace.Ready(now)) {
+			HostCapture(game, due);
+			g_h.pace.Spent(now, perf::QpcMs());
+		}
 	}
 	g_cameraClock = clock;
 	g_h.lastClock = g_h.captured < BucketCount(game) ? SpectatorClockBefore(clock, BucketTickAt(game, g_h.captured)) : clock;
@@ -715,7 +796,7 @@ void HostDrive(std::deque<Msg> &msgs)
 			static_cast<unsigned>(BucketCount(game)), static_cast<unsigned>(g_h.captured),
 			At<uint32_t>(game, kReplayData + 0x18) ? "yes" : "NO", static_cast<unsigned>(g_h.clients.size()));
 	}
-	const uint32_t V = (std::min)(clock > delayMs ? clock - delayMs : 0u, g_h.lastClock);
+	const uint32_t V = (std::min)(due, g_h.lastClock);
 	g_h.visible = V;
 	if (!g_h.decided) {
 		for (unsigned i = 0; i < spectatorpov::kPlayers; ++i) {
@@ -729,6 +810,14 @@ void HostDrive(std::deque<Msg> &msgs)
 	}
 	for (auto &kv : g_h.clients) {
 		Client &c = kv.second;
+		if (c.renew && c.state == 2) {
+			uint32_t at = 0, played = 0;
+			bool ready = false;
+			if (g_hostShelf.Newest(V, at, played, ready) && ready && at >= g_h.renewFrom) {
+				c.renew = false;
+				c.state = 1;
+			}
+		}
 		if (c.state == 1) {
 			if (clock == 0) continue;
 			if (!At<uint32_t>(game, kReplayData + 0x18)) {
@@ -750,7 +839,7 @@ void HostDrive(std::deque<Msg> &msgs)
 				}
 				continue;
 			}
-			if (HostWaitsForCopy(c, game, V, delayMs)) continue;
+			if (HostWaitsForCopy(c, game, V, due, delayMs)) continue;
 			HostSendSnapshot(c, game, V, clock);
 		}
 		else if (c.state == 2) {
@@ -779,6 +868,12 @@ struct Viewer {
 	int waitFrom = 0;
 	std::string snap;
 	SpectatorSnapshotHeader header;
+	// Another copy of the match that arrives while it is being watched, to go on from it.
+	SpectatorSnapshotHeader nextHeader;
+	bool renewing = false, renewed = false;
+	unsigned loads = 0;
+	DWORD hostGoneAt = 0;
+	bool silent = false;
 	std::deque<Msg> pending;
 	uint32_t limit = 0;
 	bool ended = false;
@@ -1079,12 +1174,27 @@ void ViewerApplyTicks(const std::string &data)
 	}
 }
 
+// Nothing more comes: what was seen stays, to look back over it.
+void ViewerOver(const char *text)
+{
+	g_v.ended = g_v.endShown = true;
+	g_v.renewing = false;
+	g_v.mismatchSince = 0;
+	g_v.endTick = g_v.limit;
+	if (uint8_t *game = Game()) At<uint32_t>(game, kReplayEnd) = g_v.endTick;
+	UiNotice("The game has ended", text);
+}
+
 void ViewerHandle(const Msg &m)
 {
 	if (g_v.phase == kFailed) return;
 	g_v.lastHostMsg = GetTickCount();
 	switch (m.type) {
 	case kSpOk: {
+		// Asked by one who was cut off, when the match is over by now.
+		if (g_v.phase == kViewing && !g_v.ended && m.data.find("\t1") == std::string::npos) {
+			ViewerOver("The players have left the game or it has finished. You can look back over it with the bar, or leave with Esc.");
+		}
 		if (g_v.phase >= kLoading) break;
 		g_v.header = {};
 		g_v.snap.clear();
@@ -1095,7 +1205,13 @@ void ViewerHandle(const Msg &m)
 		SetStatus(started ? "Receiving the game..." : "Waiting for the game to start");
 		break;
 	}
-	case kSpNo: ViewerFail(m.data.empty() ? "The host does not let you watch." : m.data); break;
+	case kSpNo:
+		if (g_v.phase == kViewing) {
+			if (!g_v.ended) ViewerOver(m.data.empty() ? "The host does not let you watch." : m.data.c_str());
+			break;
+		}
+		ViewerFail(m.data.empty() ? "The host does not let you watch." : m.data);
+		break;
 	case kSpWait:
 		if (g_v.phase == kRecvSnap || g_v.phase == kWaitStart) {
 			const int left = (std::max)(1, atoi(m.data.c_str()));
@@ -1105,6 +1221,11 @@ void ViewerHandle(const Msg &m)
 		}
 		break;
 	case kSpSnapBegin: {
+		if (g_v.phase == kViewing && !g_v.ended) {
+			g_v.snap.clear();
+			g_v.renewing = ReadSpectatorSnapshotBegin(m.data, g_v.nextHeader);
+			break;
+		}
 		if (g_v.phase != kWaitStart && g_v.phase != kRecvSnap) break;
 		g_v.snap.clear();
 		if (!ReadSpectatorSnapshotBegin(m.data, g_v.header)) {
@@ -1124,6 +1245,11 @@ void ViewerHandle(const Msg &m)
 		break;
 	}
 	case kSpSnapData:
+		if (g_v.renewing) {
+			if (m.data.size() > g_v.nextHeader.bytes - g_v.snap.size()) g_v.renewing = false;
+			else g_v.snap += m.data;
+			break;
+		}
 		if (g_v.phase != kRecvSnap) break;
 		if (!g_v.header.bytes || m.data.size() > g_v.header.bytes - g_v.snap.size()) {
 			ViewerFail("The game arrived incomplete.");
@@ -1133,7 +1259,27 @@ void ViewerHandle(const Msg &m)
 		g_progress = static_cast<int>(static_cast<uint64_t>(g_v.snap.size()) * 100 / g_v.header.bytes);
 		break;
 	case kSpSnapEnd: {
-		if (g_v.phase != kRecvSnap) break;
+		if (g_v.renewing) {
+			g_v.renewing = false;
+			if (g_v.snap.size() != g_v.nextHeader.bytes) {
+				LogW("spectator", "the new copy of the match arrived incomplete; the one on screen goes on");
+				break;
+			}
+			// Whoever is looking back over the match stays where they are, and has the copy to come back with.
+			if (g_v.timeshift || g_sk.reloading || g_sk.wanted) {
+				if (g_v.nextHeader.copy && g_v.nextHeader.buckets <= g_v.buckets) g_watchShelf.Add(g_v.nextHeader.visible, g_v.nextHeader.buckets, std::move(g_v.snap));
+				g_v.snap.clear();
+				break;
+			}
+			g_v.header = g_v.nextHeader;
+			g_v.renewed = true;
+			g_v.mismatchSince = 0;
+			g_v.pending.clear();
+			g_sk = Seeking();
+			g_seekReq = -1;
+			g_watchShelf.Clear();
+		}
+		else if (g_v.phase != kRecvSnap) break;
 		if (!g_v.header.bytes || g_v.snap.size() != g_v.header.bytes) {
 			ViewerFail("The game arrived incomplete.");
 			break;
@@ -1161,6 +1307,7 @@ void ViewerHandle(const Msg &m)
 		g_progress = -1;
 		g_v.phase = kLoading;
 		g_v.loadAt = GetTickCount();
+		g_v.loads = GameReplayLoads();
 		SetStatus("Loading the game...");
 		LogI("spectator", "loading the broadcast (%s, %u buckets up to tick %u)", g_v.header.copy ? "a copy of the match" : "from its start", g_v.header.buckets, g_v.header.visible);
 		RequestReplayLoad(vfs, BroadcastRules());
@@ -1235,6 +1382,9 @@ void ViewerHandle(const Msg &m)
 
 void ViewerAdopt(uint8_t *game)
 {
+	// While the new copy loads, the match on screen is still the old one.
+	if (g_v.renewed && (*reinterpret_cast<int *>(addr::kReplayRequest) || GameReplayLoads() == g_v.loads)) return;
+	g_v.renewed = false;
 	g_v.game = game;
 	const size_t n = BucketCount(game);
 	if (n != g_v.header.buckets) {
@@ -1279,6 +1429,34 @@ void ViewerReattach(uint8_t *game)
 std::string HelloText()
 {
 	return std::string(ModVersionText()) + "\t" + SteamOwnGameplayKey() + "\t" + BuildSha256();
+}
+
+const DWORD kSilentMs = 8000, kAskAgainMs = 5000;
+// As long as the players have to load the match again.
+const DWORD kGiveUpMs = 180000;
+const DWORD kHostGoneMs = 20000;
+
+// The host says something four times a second: with nothing for a while, the connection of one of the two was cut or the players are loading.
+void ViewerKeepLink(DWORD now)
+{
+	const int quiet = static_cast<int>(now - g_v.lastHostMsg);
+	if (quiet < static_cast<int>(kSilentMs)) {
+		if (g_v.silent) LogI("spectator", "the broadcast is back");
+		g_v.silent = false;
+		return;
+	}
+	if (quiet > static_cast<int>(kGiveUpMs)) {
+		LogW("spectator", "nothing from the host for %d s; the broadcast is over", quiet / 1000);
+		ViewerOver("The connection with the game was lost. You can look back over what you saw with the bar, or leave with Esc and watch it again from the list.");
+		return;
+	}
+	if (now - g_v.helloAt < kAskAgainMs || SteamDisconnected()) return;
+	if (!g_v.silent) LogW("spectator", "nothing from the host for %d s; asking to go on from bucket %u", quiet / 1000, static_cast<unsigned>(g_v.buckets));
+	g_v.silent = true;
+	g_v.helloAt = now;
+	SteamRenewRoom();
+	SteamResetStaleSession(g_v.host);
+	Send(g_v.host, kSpHello, HelloText() + "\t" + std::to_string(g_v.buckets));
 }
 
 bool ViewerContentReady(const OnlineRoom &room)
@@ -1366,11 +1544,10 @@ void ViewerTick(std::deque<Msg> &msgs)
 		else if (inSpec && g_v.phase == kViewing && !g_v.ended) {
 			bool hostThere = false;
 			for (const OnlineMember &m : room.members) hostThere = hostThere || m.id == g_v.host;
-			if (!hostThere) {
-				g_v.ended = true;
-				g_v.endTick = g_v.limit;
-				if (game) At<uint32_t>(game, kReplayEnd) = g_v.endTick;
-				UiNotice("The game has ended", "The host has left the game, so the broadcast is over. You can look back over what you saw with the bar, or leave with Esc.");
+			if (hostThere || SteamDisconnected()) g_v.hostGoneAt = 0;
+			else if (!g_v.hostGoneAt) g_v.hostGoneAt = now | 1;
+			else if (now - g_v.hostGoneAt > kHostGoneMs && static_cast<int>(now - g_v.lastHostMsg) > static_cast<int>(kHostGoneMs)) {
+				ViewerOver("The host has left the game, so the broadcast is over. You can look back over what you saw with the bar, or leave with Esc.");
 				LogI("spectator", "the host left the spectator room");
 			}
 		}
@@ -1409,7 +1586,7 @@ void ViewerTick(std::deque<Msg> &msgs)
 		break;
 	case kLoading:
 		if (g_v.left && static_cast<int>(now - g_v.loadAt) > 40000) ViewerReset();
-		else if (game && IsDemo()) ViewerAdopt(game);
+		else if (game && IsDemo() && !(g_v.renewed && static_cast<int>(now - g_v.loadAt) > 40000)) ViewerAdopt(game);
 		else if (static_cast<int>(now - g_v.loadAt) > 40000) ViewerFail("The game could not load the received game.");
 		break;
 	case kViewing:
@@ -1426,7 +1603,10 @@ void ViewerTick(std::deque<Msg> &msgs)
 			g_v.quitAsked = true;
 			QuitToMenu();
 		}
-		else if (!g_v.ended && g_v.mismatchSince) ViewerRequestRecords();
+		else if (!g_v.ended && !g_v.left) {
+			if (g_v.mismatchSince) ViewerRequestRecords();
+			if (g_v.phase == kViewing) ViewerKeepLink(now);
+		}
 		break;
 	default: break;
 	}

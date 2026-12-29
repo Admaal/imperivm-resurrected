@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <new>
 #include <string>
 #include <unordered_map>
@@ -19,6 +21,7 @@
 #include "addr/script.h"
 #include "addr/state.h"
 #include "addr/world.h"
+#include "core/config.h"
 #include "core/crashlog.h"
 #include "core/hull.h"
 #include "core/log.h"
@@ -26,6 +29,8 @@
 #include "game/chat.h"
 #include "game/gamelayout.h"
 #include "game/healthbars.h"
+#include "game/nightwindows.h"
+#include "game/noticeunits.h"
 #include "game/worldpick.h"
 #include "game/worldsprites.h"
 
@@ -535,6 +540,11 @@ bool WalkCells(const Context &c, std::vector<char *> &out, size_t most)
 
 // What the game asks of an object's class by name (CVXScriptClass::IsKindOfName), once a class.
 struct ClassKind {
+	// What it gives light with by night, and the side a gate looks to.
+	Fire fire = Fire::kNone;
+	int gateSide = -1;
+	// Its house of NightHouses(), or -1.
+	int house = -1;
 	bool animal = false, military = false, waterSteps = false;
 	// Whose it is shows from afar: what fights, the priests (BaseMage, which the game has among the peaceful), the mules with what they
 	// carry and the beasts a player summons. Not the sentries on the walls: they are the settlement's, which has its own line.
@@ -629,6 +639,17 @@ ObjectKind KindOf(char *obj)
 	return k;
 }
 
+// The first letter of the classes of each people.
+const char kPeoples[] = {'R', 'M', 'C', 'I', 'B', 'G', 'E', 'T'};
+
+// The house of NightHouses() that a class is one of (`isA` tells of a name), or -1.
+template <class IsA> int HouseOf(const IsA &isA)
+{
+	const std::vector<NightHouse> &houses = NightHouses();
+	const auto at = std::find_if(houses.begin(), houses.end(), [&](const NightHouse &h) { return std::any_of(h.classes.begin(), h.classes.end(), isA); });
+	return at == houses.end() ? -1 : static_cast<int>(at - houses.begin());
+}
+
 bool AskClass(const char *cls, ClassKind &k)
 {
 	bool ok = true;
@@ -643,6 +664,20 @@ bool AskClass(const char *cls, ClassKind &k)
 		k.place = isA("BaseTownhall") ? kDotCity : isA("BaseVillage") ? kDotVillage : isA("Outpost") ? kDotFort : kDotPlace;
 		k.army = (k.military && !isA("Sentry")) || isA("BaseMage") || isA("Wagon") || k.beast;
 		k.waterSteps = is(const_cast<char *>(cls), nullptr, "Watersteps") != 0;
+		const auto anyOf = [&](std::initializer_list<const char *> names) { return std::any_of(names.begin(), names.end(), isA); };
+		k.fire = k.place == kDotCity ? Fire::kTown : k.place == kDotVillage ? Fire::kVillage : k.place == kDotFort || isA("TTent") ? Fire::kFort :
+			isA("Gate") ? Fire::kGate : isA("Tower") ? Fire::kTower : isA("Hero") ? Fire::kHero : isA("CampFire") ? Fire::kCamp :
+			anyOf({"Fire", "Flame", "BBlacksmithFire", "EBlacksmithFire", "TBlacksmithFire", "TempleOfThorFire1", "TempleOfThorFire2", "ETempleofOsirisFire"}) ? Fire::kForge : Fire::kNone;
+		// Each people has a class for each side, all of them children of "Gate".
+		for (int i = 0; k.fire == Fire::kGate && i < kGateSides * static_cast<int>(std::size(kPeoples)); i++) {
+			const char people = kPeoples[i / kGateSides];
+			const int side = i % kGateSides;
+			char name[16], numbered[16];
+			sprintf_s(name, "%cGate%s", people, GateSideName(side));
+			sprintf_s(numbered, "%cGate%d", people, GateSideNumber(side));
+			if (isA(name) || isA(numbered)) k.gateSide = side;
+		}
+		if (isA("BaseBuilding")) k.house = HouseOf(isA);
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
 		ok = false;
@@ -921,7 +956,8 @@ void ReadBar(const Context &c, Obj &o, bool shown, int row)
 {
 	o.barKind = Field<int>(o.cls, kClassBarKind);
 	o.barHalf = Field<int>(o.cls, kClassBarHalf);
-	o.barY = row;
+	// A visual has its row only while the game shows bars; it is always its class's.
+	o.barY = shown ? row : Field<short>(o.cls, kClassBarY);
 	o.bar = shown && c.barMode != 0 && o.barKind != 0 && o.health > 0 && o.maxHealth > 0;
 	if (o.bar && c.barMode != 1) {
 		const char *owner = Field<const char *>(o.ptr, kObjOwner);
@@ -1482,8 +1518,9 @@ Eyes g_eyes;
 struct Stored {
 	std::vector<Layer> layers;
 	uint64_t seen = 0;
-	// Where it was then.
-	int px = 0, py = 0;
+	// Where it was then, its health bar's row from there, and the way to where it was a scene before.
+	int px = 0, py = 0, barY = 0;
+	int16_t backX = 0, backY = 0;
 };
 std::unordered_map<const char *, Stored> g_stored;
 
@@ -1942,13 +1979,32 @@ const ptrdiff_t kStateDef = 0x20;
 const ptrdiff_t kStatePoint = 0, kStateFixed = 0x18, kWindowNext = 0x18, kWindowChild = 0x20;
 const int kMostIcons = 64, kMostChildren = 4096;
 
+// NotifState: its units (+0xc), a std::list of their handles (+8), each with the tick it is no longer in the notice (+0x10).
+const ptrdiff_t kStateUnits = 0xc, kStateUnitHandle = 8, kStateUnitEnd = 0x10;
+// CVXUnit: the hero it follows (+0x170) and the food it has left (+0x16c): it starves with none (CVXUnit::OnFoodSearchTick 005dbba0).
+const ptrdiff_t kUnitHero = 0x170, kUnitFood = 0x16c;
+const int kMostNoticeUnits = 512;
+// From the top of the health bar to the picture over it.
+const float kIconOverBar = 3;
+
 struct MapIcon {
 	int px = 0, py = 0;
 	bool note = false;
 	uint8_t alert = kAlertNone;
 	uint32_t priority = 0;
+	const char *state = nullptr;
 	CellPick cell;
+	// What all the frames of its picture take, from the point: the middle column and the row under them.
+	int middle = 0, under = 0;
 };
+
+// Who carried the icon of a notice in the scene before: it goes on with it once the game drops the unit from the notice, a while before
+// the notice ends.
+struct Carrier {
+	const char *state;
+	uint16_t leader, handle;
+};
+std::vector<Carrier> g_carriers;
 
 // What the minimap makes of a notification, by its state.
 uint8_t AlertOf(const char *state)
@@ -1960,6 +2016,23 @@ uint8_t AlertOf(const char *state)
 	if (type->size >= sizeof(name)) return kAlertNone;
 	memcpy(name, type->capacity < sizeof(type->buf) ? type->buf : type->ptr, type->size);
 	return MinimapAlertOf(name);
+}
+
+// Each frame of a sheet is cut to what it has: placed by its own size the picture would shake. Inside a __try.
+void FramesBox(const CellPick &cell, MapIcon &o)
+{
+	const int cells = Field<int>(cell.sheet, kImageCols) * Field<int>(cell.sheet, kImageRows);
+	const char *at = Field<const char *>(cell.sheet, kImageCells);
+	int left = INT_MAX, right = INT_MIN, under = INT_MIN;
+	for (int i = 0; i < cells; i++, at += kImageCellSize) {
+		if (!Field<const void *>(at, 0)) continue;
+		left = std::min(left, Field<int>(at, 4));
+		right = std::max(right, Field<int>(at, 0xc) + 1);
+		under = std::max(under, Field<int>(at, 0x10) + 1);
+	}
+	if (left > right) return;
+	o.middle = (left + right) / 2;
+	o.under = under;
 }
 
 // The icons, the one on top first; -1 on a fault. Their own clock moves them and takes them away, whether that map is open or not.
@@ -1978,6 +2051,7 @@ int ReadIcons(char *map, MapIcon *out)
 			MapIcon &o = out[n];
 			int x = Field<int>(icon, kIconPoint), y = Field<int>(icon, kIconPoint + 4);
 			o.note = note;
+			o.state = nullptr;
 			if (!note) {
 				o.priority = Field<uint32_t>(icon, kIconPriority);
 				const char *state = Field<const char *>(icon, kIconState);
@@ -1987,6 +2061,7 @@ int ReadIcons(char *map, MapIcon *out)
 					y = Field<int>(state, at + 4);
 				}
 				if (state) o.alert = AlertOf(state);
+				if (at == kStatePoint) o.state = state;
 			}
 			if (!CellOf(Field<const char *>(icon, kIconImage), Field<int>(icon, kIconCol), Field<int>(icon, kIconRow), o.cell)) continue;
 			if (o.cell.mode == kModeNotDrawn || o.cell.mode < 0 || o.cell.mode > kModeLast) continue;
@@ -1994,6 +2069,7 @@ int ReadIcons(char *map, MapIcon *out)
 			if (x < bounds[0] || x > bounds[2] || y < bounds[1] || y > bounds[3]) continue;
 			o.px = x;
 			o.py = Projected(map, x, y);
+			FramesBox(o.cell, o);
 			n++;
 		}
 	}
@@ -2004,9 +2080,117 @@ int ReadIcons(char *map, MapIcon *out)
 	return n;
 }
 
-// In the order they are drawn: the one on top last.
-void PlaceIcons(char *map, std::vector<WorldIcon> &icons)
+struct NoticeHandle {
+	const char *unit;
+	uint16_t handle, leader;
+};
+
+// A live unit, without food when the notice is of hunger. Inside a __try.
+bool NoticeUnitOf(uint16_t handle, bool hunger, NoticeHandle &out)
 {
+	const char *unit = handle == kNoUnit ? nullptr : reinterpret_cast<const char *const *>(addr::kHandleTable)[handle];
+	if (!unit) return false;
+	const unsigned flags = Field<unsigned>(unit, kObjFlags);
+	if (!(flags & kFlagUnit) || Field<int>(unit, kObjHealth) <= 0 || (hunger && Field<int>(unit, kUnitFood) != 0)) return false;
+	out = {unit, handle, (flags & kFlagHero) ? handle : Field<uint16_t>(unit, kUnitHero)};
+	return true;
+}
+
+// The units a notice is of now, and those of `kept`; none on a fault.
+int ReadNoticeUnits(const char *state, bool hunger, unsigned tick, const uint16_t *kept, int keptCount, NoticeHandle *out)
+{
+	int n = 0;
+	++g_crashLogQuiet;
+	__try {
+		const char *head = Field<const char *>(state, kStateUnits);
+		const char *node = head ? Field<const char *>(head, 0) : nullptr;
+		for (int i = 0; node && node != head && i < kMostChildren && n < kMostNoticeUnits; i++, node = Field<const char *>(node, 0)) {
+			if (Field<unsigned>(node, kStateUnitEnd) >= tick && NoticeUnitOf(Field<uint16_t>(node, kStateUnitHandle), hunger, out[n])) n++;
+		}
+		const int listed = n;
+		for (int k = 0; k < keptCount && n < kMostNoticeUnits; k++) {
+			bool there = false;
+			for (int i = 0; i < listed && !there; i++) there = out[i].handle == kept[k];
+			if (!there && NoticeUnitOf(kept[k], hunger, out[n])) n++;
+		}
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		n = 0;
+		g_report.faults++;
+	}
+	--g_crashLogQuiet;
+	return n;
+}
+
+// Puts the icon of a notice of units over one of them that is in the scene: with hunger over one of each army, at any z, as soldiers without
+// food look like any other; under attack over one of them all, from afar alone. With none in the scene it stays at the game's point.
+void PutOverUnits(const MapIcon &read, WorldIcon icon, const WorldScene &scene, std::vector<Carrier> &carriers, std::vector<uint16_t> &told,
+	std::vector<WorldIcon> &icons)
+{
+	const bool hunger = read.alert == kAlertHunger;
+	std::vector<uint16_t> kept;
+	for (const Carrier &c : g_carriers) {
+		if (c.state == read.state) kept.push_back(c.handle);
+	}
+	static NoticeHandle handles[kMostNoticeUnits];
+	const int n = ReadNoticeUnits(read.state, hunger, scene.tick, kept.data(), static_cast<int>(kept.size()), handles);
+	std::vector<NoticeUnit> units;
+	for (int i = 0; i < n; i++) {
+		const auto it = g_stored.find(handles[i].unit);
+		if (it == g_stored.end() || it->second.seen != scene.serial) continue;
+		const Stored &s = it->second;
+		NoticeUnit u;
+		u.handle = handles[i].handle;
+		u.leader = hunger ? handles[i].leader : kNoUnit;
+		u.x = s.px;
+		u.y = s.py;
+		u.barY = s.barY;
+		u.backX = s.backX;
+		u.backY = s.backY;
+		units.push_back(u);
+	}
+	if (units.empty()) {
+		icons.push_back(icon);
+		return;
+	}
+	icon.sprite.x -= static_cast<float>(read.middle);
+	icon.sprite.y -= static_cast<float>(read.under) + kIconOverBar;
+	icon.always = hunger;
+	bool placed = false;
+	for (const std::vector<NoticeUnit> &army : NoticeArmies(units)) {
+		const uint16_t leader = army.front().leader;
+		uint16_t before = kNoUnit;
+		for (const Carrier &c : g_carriers) {
+			if (leader != kNoUnit ? c.leader == leader : c.leader == kNoUnit && c.state == read.state) before = c.handle;
+		}
+		const NoticeUnit *u = NoticeCarrier(army, before);
+		carriers.push_back({read.state, leader, u->handle});
+		// An army may have several notices at once: one icon says it.
+		if (leader != kNoUnit) {
+			if (std::find(told.begin(), told.end(), leader) != told.end()) continue;
+			told.push_back(leader);
+		}
+		icon.place = kIconOverUnit;
+		icon.overX = static_cast<float>(u->x);
+		icon.overY = static_cast<float>(u->y + u->barY);
+		icon.backX = u->backX;
+		icon.backY = u->backY;
+		// On the minimap the notice is one, at its point.
+		if (placed) icon.alert = kAlertNone;
+		icons.push_back(icon);
+		placed = true;
+	}
+	if (placed) return;
+	icon.place = kIconMinimapOnly;
+	icons.push_back(icon);
+}
+
+// In the order they are drawn: the one on top last.
+void PlaceIcons(char *map, const WorldScene &scene, std::vector<WorldIcon> &icons)
+{
+	std::vector<Carrier> carriers;
+	// The heroes whose army has its icon of hunger already.
+	std::vector<uint16_t> told;
 	MapIcon read[kMostIcons];
 	const int n = ReadIcons(map, read);
 	if (n < 0) g_report.faults++;
@@ -2023,8 +2207,10 @@ void PlaceIcons(char *map, std::vector<WorldIcon> &icons)
 		uint32_t rgb = 0xffffff;
 		if (icon.alert == kAlertPing) ChatMarkColor(read[i].px, read[i].py, rgb);
 		icon.color = 0xff000000u | (rgb & 255) << 16 | (rgb & 0xff00) | (rgb >> 16 & 255);
-		icons.push_back(icon);
+		if (read[i].state && (icon.alert == kAlertHunger || icon.alert == kAlertAttack)) PutOverUnits(read[i], icon, scene, carriers, told, icons);
+		else icons.push_back(icon);
 	}
+	g_carriers = std::move(carriers);
 }
 }
 
@@ -2446,6 +2632,48 @@ char *WorldObjectsPick(float x, float y, float z)
 	return i < 0 ? nullptr : g_objs[g_picked[i].object]->ptr;
 }
 
+namespace {
+// Lights the windows of a house at (px, py) that are up at this `clock`, over its pictures: the ones of g_items from `first` on.
+template <class Push> void LightWindows(const NightHouse &house, size_t first, int px, int py, uint32_t clock, const Push &push)
+{
+	const int dayNight = GetConfig().dayNight, dayLength = GetConfig().dayLength;
+	const size_t pictures = g_items.size(), order = g_order.size() - (pictures - first);
+	uint32_t dice = static_cast<uint32_t>(px) * 2654435761u ^ static_cast<uint32_t>(py) * 40503u;
+	for (const HouseWindow &w : house.windows) {
+		dice = dice * 1664525u + 1013904223u;
+		const float light = WindowLight(clock, dayNight, house.hours, dice, dayLength);
+		if (light <= 0) continue;
+		// Each with its own lamp.
+		const uint32_t color = static_cast<uint32_t>(kWindowUpright + w.lean) << 24 | (0x3c + (dice >> 24 & 0x1f)) << 16 | (0x98 + (dice >> 16 & 0x1f)) << 8 | 0xff;
+		const float alpha = light * (0.93f + 0.07f * std::sin(static_cast<float>(clock % 1000000) / 190 + static_cast<float>(dice >> 20)));
+		uint64_t behind = UINT64_MAX;
+		WorldSprite lit;
+		for (size_t i = first; i < pictures; i++) {
+			const uint64_t key = g_order[order + (i - first)].first;
+			if (!WindowOver(g_items[i], w, px, py, lit)) continue;
+			lit.color = color;
+			lit.alpha = alpha;
+			// Under what is not of the building but the pad it stands on.
+			if (w.through && key >> 48 != static_cast<uint64_t>(kPadZ + 32768)) behind = std::min(behind, key);
+			// Right over the picture it is a part of: what covers that one covers it too.
+			push(key, lit);
+		}
+		if (behind == UINT64_MAX) continue;
+		// The whole of it, whatever pictures it is made of.
+		WorldSprite whole;
+		whole.kind = kSpriteIndexed;
+		whole.x = static_cast<float>(px + w.x) - 128;
+		whole.y = static_cast<float>(py + w.y) - 128;
+		whole.w = whole.h = 256;
+		if (!WindowOver(whole, w, px, py, lit)) continue;
+		lit.texels = kWindowPlain;
+		lit.color = color;
+		lit.alpha = alpha;
+		push(behind - 1, lit);
+	}
+}
+}
+
 std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool owned, bool minimap)
 {
 	const int64_t t0 = Now();
@@ -2627,6 +2855,9 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 		stored.seen = serial;
 		stored.px = f.px;
 		stored.py = f.py;
+		stored.barY = o.barY;
+		stored.backX = static_cast<int16_t>(backX);
+		stored.backY = static_cast<int16_t>(backY);
 		if (whole) {
 			stored.layers.assign(layers, layers + n);
 			for (Layer &l : stored.layers) {
@@ -2654,6 +2885,9 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 				undo();
 				if (f.px >= view[0] && f.px < view[2] && f.py >= view[1] && f.py < view[3]) scene->missing++;
 			}
+		}
+		if (const int house = ClassOf(o.cls).house; house >= 0 && o.ptr != c.placing && Explored(c, o.wx, o.wy) > 0) {
+			LightWindows(NightHouses()[static_cast<size_t>(house)], first, f.px, f.py, clock, push);
 		}
 		const size_t shapes = g_items.size();
 		// Its selection ring among the rest as the game sorts it, its health bar over everything.
@@ -2705,6 +2939,22 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 			g_order.resize(g_order.size() - (g_items.size() - first));
 			g_items.resize(first);
 			continue;
+		}
+		if (const Fire fire = ClassOf(o.cls).fire; fire != Fire::kNone && Explored(c, o.wx, o.wy) > 0) {
+			FireSpot spot;
+			spot.fire = fire;
+			spot.side = ClassOf(o.cls).gateSide;
+			spot.x = spot.left = spot.right = static_cast<float>(f.px);
+			spot.y = spot.bottom = static_cast<float>(f.py);
+			spot.dice = static_cast<uint32_t>(o.wx) * 2654435761u ^ static_cast<uint32_t>(o.wy) * 40503u;
+			for (const Layer &layer : stored.layers) {
+				WorldSprite s;
+				if (PlaceLayer(layer, f.px + layer.x, f.py + layer.y, false, s) <= 0 || s.kind != kSpriteIndexed || s.w <= 0) continue;
+				spot.left = std::min(spot.left, s.x);
+				spot.right = std::max(spot.right, s.x + s.w);
+				spot.bottom = std::max(spot.bottom, s.y + s.h);
+			}
+			AddNightFires(spot, scene->lights);
 		}
 		drawn++;
 	}
@@ -2770,7 +3020,7 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 	}
 	g_report.drawn += drawn;
 	g_report.decor += decorDrawn;
-	PlaceIcons(map, scene->icons);
+	PlaceIcons(map, *scene, scene->icons);
 	scene->missing += static_cast<int>(g_report.decorMissing - decorMissingBefore) + (decor ? 0 : 1);
 	g_report.reading += readAt - t0;
 	g_report.placing += placedAt - readAt;
@@ -2794,6 +3044,7 @@ void WorldObjectsForget()
 	g_viewers.clear();
 	g_eyes = Eyes();
 	g_stored.clear();
+	g_carriers.clear();
 	g_footprints.clear();
 	g_zones.clear();
 	g_zonesAt = 0;

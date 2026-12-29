@@ -23,8 +23,8 @@ namespace layout {
 // The game's std::string (MSVC 2008): allocator, 16-byte buffer or pointer to the text, size, capacity.
 constexpr size_t kStringBuffer = 4, kStringSize = 0x14, kStringCapacity = 0x18;
 
-// CVXGame: its clock in ms, the local player and the 16 players.
-constexpr size_t kGameClock = 0x1258, kGameLocalPlayer = 0x12c8, kGamePlayers = 0x12cc, kPlayerSize = 800;
+// CVXGame: the season it is played in (2 autumn, 3 winter), its clock in ms, the local player and the 16 players.
+constexpr size_t kGameSeason = 0x174, kGameClock = 0x1258, kGameLocalPlayer = 0x12c8, kGamePlayers = 0x12cc, kPlayerSize = 800;
 constexpr int kPlayerCount = 16;
 
 // CVXPlayer: its id (its index among the 16), the mask of its enemies, the permissions it grants each id (4 bytes each,

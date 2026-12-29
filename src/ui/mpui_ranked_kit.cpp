@@ -140,9 +140,9 @@ COLORREF Ink(LeagueTier t)
 	return t == LeagueTier::None ? pal::caption : LeagueTierInk(t);
 }
 
-std::string RankName(LeagueTier t, int division)
+std::string RankName(LeagueTier t, int division, int place)
 {
-	return t == LeagueTier::None ? Tr("Unranked") : LeagueRankLabel(t, division);
+	return t == LeagueTier::None ? Tr("Unranked") : LeagueTierHasDivisions(t) ? LeagueRankLabel(t, division) : LeagueTierPlaced(t, place);
 }
 
 std::string RankOrPlacement(LeagueTier t, int division)
@@ -252,7 +252,7 @@ void PaintMatchClock(Painter &p, const State &st, int mid, int top, int h)
 	else if (v.ticketLoaded && v.ticket.startBy) {
 		// In the room, before its start countdown: the minute the server gives to be ready.
 		const int64_t startLeft = std::max<int64_t>(0, v.ticket.startBy - now);
-		ring(startLeft < 15000 ? pal::red : pal::warn, static_cast<float>(startLeft) / 60000.0f);
+		ring(startLeft < 15000 ? pal::red : pal::warn, std::min(1.0f, static_cast<float>(startLeft) / (v.clan.on ? 180000.0f : 60000.0f)));
 		number((startLeft + 999) / 1000, 0);
 	}
 	else p.Spinner(mid, y, 32, 7, GetTickCount());

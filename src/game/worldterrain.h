@@ -76,6 +76,8 @@ void WorldTerrainStep(const int bounds[4], float cx, float cy, double budgetMs);
 void WorldTerrainForget();
 // Game thread: the frames of the water the game is at.
 WorldWaterNow WorldTerrainWaterNow();
+// Game thread: the part of the land under snow between these projected points, 0 to 1 (game/sky.h); 0 until the land is known.
+float WorldTerrainSnowIn(const float view[4]);
 // Game thread: every strip of the land is drawn and the presenter has taken them all.
 bool WorldTerrainWhole();
 // Game thread, with each scene while the camera may show the land at 1:1: the strips over `view` (projected left, top, right, bottom)

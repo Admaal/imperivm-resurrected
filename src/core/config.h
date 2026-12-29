@@ -105,6 +105,12 @@ struct Config {
 	bool minimapRoutes = true;
 	// [Map] UnitRoutes: the route of what is selected (kUnitRoutesWhole and the others of game/unitroutes.h).
 	int unitRoutes = 0;
+	// [Map] DayNight and Weather: the hour and the weather the map is drawn in, on this PC (kDayCycle, kWeatherAuto and the others of game/sky.h).
+	int dayNight = 0, weather = 0;
+	// [Map] WeatherEffects: there is rain, snow, wind and lightning at all, seen or heard.
+	bool weatherEffects = true;
+	// [Map] WeatherOften and DayLength: how often the automatic weather has something and how long a day of the match lasts (game/sky.h).
+	int weatherOften = 1, dayLength = 1;
 
 	bool modOverrides = true;
 
@@ -117,6 +123,8 @@ struct Config {
 	int masterVolume = 100;
 	int natureVolume = -1;
 	int conversationVolume = 50;
+	// [Sound] WeatherVolume: the rain, the wind and the thunder (core/weathersound.h), 0 to 100.
+	int weatherVolume = 60;
 	std::string outputDevice;
 	// [Sound] Microphone: the voice chat's; empty, the default one of Windows.
 	std::string microphone;
@@ -125,6 +133,8 @@ struct Config {
 	// for this Windows user; here it is plain. Only the league client touches these, under its own lock.
 	std::string leagueUrl;
 	std::string leagueToken, leagueSteamId, leagueName;
+	// [Tables]: how the player left the columns of each (core/tablelayout.h); empty while they are as they come.
+	std::string tableRooms, tableClans, tableCups, tableLeague, tableMembers;
 	// [League] OfferLink: Ranked and Tournaments offer to link the account until the player says "Not now".
 	bool leagueOfferLink = true;
 	// [League] ChatBadges: the league badge after each name in the chat; MatchFoundSound: the horn when a ranked match is found or a cup

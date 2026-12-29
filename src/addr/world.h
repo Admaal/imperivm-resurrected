@@ -255,8 +255,11 @@ inline constexpr uintptr_t kUpdateLoyaltyByGarrison = 0x005c5690;
 inline constexpr uintptr_t kShipUpdateVisual = 0x005c6760;
 // CVXScoreVisible::Relayout: fastcall(visual), the scoreboard of F4 to the bottom right of the view.
 inline constexpr uintptr_t kScoreVisibleRelayout = 0x005cad20;
-inline constexpr uintptr_t kScoreVisibleUpdate = 0x005cae60;
 inline constexpr uintptr_t kScoreVisibleDraw = 0x005cb100;
+// CVXTeamStatus: fastcall(status); RefreshLayout also takes, on the stack, whether the global spells are placed again.
+inline constexpr uintptr_t kTeamStatusRefreshLayout = 0x005cbaa0;
+inline constexpr uintptr_t kTeamStatusPrevMode = 0x005cbb90;
+inline constexpr uintptr_t kTeamStatusNextMode = 0x005cbbe0;
 // Both scoreboards shown or hidden as they were chosen, and placed again.
 inline constexpr uintptr_t kRefreshTeamStatus = 0x005cbc60;
 inline constexpr uintptr_t kGetLevelFromExp = 0x005d28c0;
@@ -265,6 +268,8 @@ inline constexpr uintptr_t kSentryFlagsByte = 0x005d332b;
 inline constexpr uintptr_t kUnitSetPosition = 0x005d39e0;
 inline constexpr uintptr_t kUnitEnterHolder = 0x005d3e10;
 inline constexpr uintptr_t kUnitExitHolder = 0x005d3f20;
+// What Unit.Goto and Unit.GotoAttack towards an object have in common (__cdecl unit, target or null, 10 more): each time the script resumes.
+inline constexpr uintptr_t kUnitGotoObject = 0x005d40c0;
 inline constexpr uintptr_t kGotoLatentSetGoalPoint = 0x005d43a6;
 inline constexpr uintptr_t kClearCurseBless = 0x005d4800;
 // CVXUnit's slot 46 (__thiscall unit, command, whether it replaces the orders before; ret 8): an order a player or the AI gives it.
