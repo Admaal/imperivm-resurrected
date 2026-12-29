@@ -12,7 +12,7 @@ namespace {
 OwnerNameFacts Facts(bool settlement)
 {
 	OwnerNameFacts f;
-	f.settlement = settlement;
+	f.settlement = f.townHall = settlement;
 	f.inSight = true;
 	return f;
 }
@@ -21,8 +21,8 @@ void ShowsOthersInSight()
 {
 	CHECK(OwnerNameWanted(kOwnerNamesAll, Facts(false)));
 	CHECK(OwnerNameWanted(kOwnerNamesAll, Facts(true)));
-	CHECK(!OwnerNameWanted(kOwnerNamesSettlements, Facts(false)));
-	CHECK(OwnerNameWanted(kOwnerNamesSettlements, Facts(true)));
+	CHECK(!OwnerNameWanted(kOwnerNamesTownHalls, Facts(false)));
+	CHECK(OwnerNameWanted(kOwnerNamesTownHalls, Facts(true)));
 	CHECK(!OwnerNameWanted(kOwnerNamesNone, Facts(false)));
 	CHECK(!OwnerNameWanted(kOwnerNamesNone, Facts(true)));
 	for (const bool settlement : {false, true}) {
@@ -36,6 +36,14 @@ void ShowsOthersInSight()
 		f.inSight = false;
 		CHECK(!OwnerNameWanted(kOwnerNamesAll, f));
 	}
+}
+
+void NoNameOverVillagesNorOutposts()
+{
+	OwnerNameFacts village = Facts(true);
+	village.townHall = false;
+	CHECK(!OwnerNameWanted(kOwnerNamesAll, village));
+	CHECK(!OwnerNameWanted(kOwnerNamesTownHalls, village));
 }
 
 const OwnerNamesArea kScreen = {0, 0, 1000, 800};
@@ -115,6 +123,7 @@ void OutOfTheScreenTakesNoPart()
 int main()
 {
 	ShowsOthersInSight();
+	NoNameOverVillagesNorOutposts();
 	OneForEachGroup();
 	AnotherOwnerGoesOver();
 	OutOfTheScreenTakesNoPart();

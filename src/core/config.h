@@ -103,7 +103,7 @@ struct Config {
 	bool liveMap = true;
 	// [Map] MinimapRoutes: the supply routes and the route of what is selected show on the minimap too.
 	bool minimapRoutes = true;
-	// [Map] OwnerNames: whose the settlements and the heroes of the others are, over them (kOwnerNamesAll and the others of core/ownernames.h).
+	// [Map] OwnerNames: whose the town halls and the heroes of the others are, over them (kOwnerNamesAll and the others of core/ownernames.h).
 	int ownerNames = 2;
 	// [Map] UnitRoutes: the route of what is selected (kUnitRoutesWhole and the others of game/unitroutes.h).
 	int unitRoutes = 0;

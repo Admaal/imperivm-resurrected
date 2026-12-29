@@ -5,12 +5,13 @@
 #include <cstdint>
 #include <vector>
 
-// Whose the heroes and the settlements of the map are, written over them ([Map] OwnerNames).
-enum OwnerNamesMode { kOwnerNamesNone = 0, kOwnerNamesSettlements = 1, kOwnerNamesAll = 2 };
+// Whose the heroes and the town halls of the map are, written over them ([Map] OwnerNames).
+enum OwnerNamesMode { kOwnerNamesNone = 0, kOwnerNamesTownHalls = 1, kOwnerNamesAll = 2 };
 constexpr int kOwnerNamesModes = 3;
 
 struct OwnerNameFacts {
-	bool settlement = false;
+	// The centre of a settlement; of a city, not of a village or an outpost, which have no name.
+	bool settlement = false, townHall = false;
 	// Of the local player, who knows what is theirs; or of nobody.
 	bool mine = false, nobody = false;
 	// The local player sees it now.

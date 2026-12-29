@@ -2970,6 +2970,7 @@ std::shared_ptr<const WorldScene> WorldObjectsCapture(const float view[4], bool 
 		if (settlement || ((o.flags & kFlagHero) && o.health > 0)) {
 			OwnerNameFacts facts;
 			facts.settlement = settlement;
+			facts.townHall = settlement && ClassOf(o.cls).place == kDotCity;
 			facts.mine = o.owner == static_cast<int>(c.viewer);
 			facts.nobody = o.owner < 0 || o.owner >= layout::kPlayerCount || !c.ownerColors[o.owner];
 			facts.inSight = (!c.vision || o.shared || g_eyes.See(o.wx, o.wy)) && Explored(c, o.wx, o.wy) > 0;
