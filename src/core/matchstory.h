@@ -72,6 +72,9 @@ public:
 	// The clock when it began to be told: past 0 in a match loaded from a save without its story.
 	void Start(uint32_t ms) { fromMs_ = ms; }
 	uint32_t FromMs() const { return fromMs_; }
+	// When the player's match was won or lost, the first time it is told; 0 while it is not known.
+	void End(uint32_t ms);
+	uint32_t EndMs() const { return endMs_; }
 
 	// A settlement as it is now: a new one is taken in, and a new owner is a capture.
 	void SeePlace(uint32_t ms, int x, int y, uint8_t kind, int owner);
@@ -98,7 +101,7 @@ public:
 private:
 	friend bool StoryDecode(const std::string &data, MatchStory &story);
 	void MakeRoomForBattle(uint32_t ms);
-	uint32_t fromMs_ = 0;
+	uint32_t fromMs_ = 0, endMs_ = 0;
 	std::vector<StoryPlace> places_;
 	std::vector<int> owners_;
 	std::vector<StoryCapture> captures_;

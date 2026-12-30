@@ -301,6 +301,23 @@ static void StoryTrim()
 	CHECK_EQ(static_cast<int>(s.Captures().size()), 2);
 }
 
+static void EndsOnce()
+{
+	MatchStory s;
+	CHECK_EQ(s.EndMs(), 0u);
+	s.End(1800000);
+	// The player may go on playing after winning.
+	s.End(2400000);
+	CHECK_EQ(s.EndMs(), 1800000u);
+	MatchStory r;
+	CHECK(StoryDecode(StoryEncode(s), r));
+	CHECK_EQ(r.EndMs(), 1800000u);
+	r.TrimAfter(1800000);
+	CHECK_EQ(r.EndMs(), 1800000u);
+	r.TrimAfter(1700000);
+	CHECK_EQ(r.EndMs(), 0u);
+}
+
 static void StoryLimits()
 {
 	MatchStory s;
@@ -366,6 +383,7 @@ int main()
 	StoryBytes();
 	StatsReadWithAStoryBehind();
 	StoryTrim();
+	EndsOnce();
 	StoryLimits();
 	ManyDeathsAreQuick();
 	PlaybackTime();

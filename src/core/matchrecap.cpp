@@ -43,7 +43,8 @@ std::vector<RecapMoment> RecapMoments(const MatchStory &story, const std::vector
 
 	std::vector<int> owners;
 	for (const StoryPlace &p : story.Places()) owners.push_back(p.owner);
-	bool first = true;
+	// A story told from the middle does not know who was the first.
+	bool first = !story.FromMs();
 	for (const StoryCapture &c : story.Captures()) {
 		const int before = owners[c.place];
 		owners[c.place] = c.owner;

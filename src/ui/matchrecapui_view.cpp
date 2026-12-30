@@ -102,15 +102,18 @@ void PaintBanner(Painter &p, const View &v, const std::vector<const StatsPlayerI
 	const int titleW = p.TextWidth(title) + 12;
 	TextAsIs(p, x + 24, y, titleW, kBannerH, title, pal::text);
 	p.Font(3);
-	uint32_t at = v.story->lastMs;
+	uint32_t at = v.story->story.EndMs();
 	for (const StatsElimination &e : StatsEliminations(v.statsData->history, v.statsData->players)) {
 		const StatsPlayerInfo *info = PlayerOf(v, e.player);
-		if (!won && info && info->local) at = e.ms;
+		if (!at && !won && info && info->local) at = e.ms;
 	}
 	int left = x + 24 + titleW + 18;
-	const std::string when = TrFmt(won ? "Won at %s" : "Out at %s", {StatsFormatTime(at)});
-	TextAsIs(p, left, y, p.TextWidth(when) + 4, kBannerH, when, pal::text);
-	left += p.TextWidth(when) + 30;
+	// Not known in a match that was loaded already over.
+	if (at) {
+		const std::string when = TrFmt(won ? "Won at %s" : "Out at %s", {StatsFormatTime(at)});
+		TextAsIs(p, left, y, p.TextWidth(when) + 4, kBannerH, when, pal::text);
+		left += p.TextWidth(when) + 30;
+	}
 	std::vector<const StatsPlayerInfo *> in;
 	for (const StatsPlayerInfo *info : players) {
 		if (StatsStillInGame(v.statsData->history, info->index)) in.push_back(info);

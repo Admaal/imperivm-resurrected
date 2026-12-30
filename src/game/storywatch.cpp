@@ -35,6 +35,8 @@ const uint8_t kNotShown = 0xff;
 MatchStory g_story;
 uint32_t g_lookedAt = 0, g_lastMs = 0;
 bool g_looked = false, g_changed = true, g_overSaid = false;
+// The local player was seen playing: one whose match was over when it was loaded ended who knows when.
+bool g_sawPlaying = false;
 std::shared_ptr<const StoryView> g_view;
 // What kind of settlement each class of central building is.
 std::map<const char *, uint8_t> g_kinds;
@@ -199,6 +201,15 @@ int LocalState()
 		return layout::kStatePlaying;
 	}
 }
+
+void NoteEnd(int state)
+{
+	if (state == layout::kStatePlaying) g_sawPlaying = true;
+	else if (g_sawPlaying && !g_story.EndMs()) {
+		g_story.End(g_lastMs);
+		g_changed = true;
+	}
+}
 }
 
 void InstallStoryWatch() { SetKillListener(&OnKill); }
@@ -209,7 +220,7 @@ void StoryWatchReset()
 	g_kinds.clear();
 	g_view.reset();
 	g_lookedAt = g_lastMs = 0;
-	g_looked = g_overSaid = false;
+	g_looked = g_overSaid = g_sawPlaying = false;
 	g_changed = true;
 }
 
@@ -232,6 +243,7 @@ void StoryWatchNow(uint32_t clock)
 	if (!map) return;
 	g_lookedAt = g_lastMs = clock;
 	g_looked = g_changed = true;
+	NoteEnd(LocalState());
 	for (int i = 0; i < kMostSettlements; i++) {
 		Place place;
 		const int read = ReadPlace(map, i, place);
@@ -258,6 +270,7 @@ std::shared_ptr<const StoryView> StoryWatchView()
 {
 	const int state = LocalState();
 	if (state == layout::kStatePlaying || g_story.Places().empty()) return nullptr;
+	NoteEnd(state);
 	if (!g_overSaid) {
 		g_overSaid = true;
 		uint32_t deaths = 0;

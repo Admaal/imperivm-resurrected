@@ -9,7 +9,7 @@ namespace {
 // The projected space has this many of every 256 world units down the map.
 const int kFlat = 181;
 const char kMagic[4] = {'I', 'M', 'S', 'T'};
-// Version 2 has the class of each hero; the first one is still read.
+// Version 2 has the end of the match and the class of each hero; the first one is still read.
 const uint32_t kVersion = 2;
 // The size of what is written and the magic close it.
 const size_t kTailEnd = 8;
@@ -86,6 +86,11 @@ struct Reader {
 }
 
 void MatchStory::Clear() { *this = MatchStory(); }
+
+void MatchStory::End(uint32_t ms)
+{
+	if (!endMs_) endMs_ = ms;
+}
 
 void MatchStory::SeePlace(uint32_t ms, int x, int y, uint8_t kind, int owner)
 {
@@ -226,6 +231,7 @@ const StoryHero *MatchStory::BestHeroOf(int player) const
 void MatchStory::TrimAfter(uint32_t ms)
 {
 	fromMs_ = std::min(fromMs_, ms);
+	if (endMs_ > ms) endMs_ = 0;
 	while (!captures_.empty() && captures_.back().ms > ms) captures_.pop_back();
 	while (!places_.empty() && places_.back().sinceMs > ms) places_.pop_back();
 	const auto gone = [this](const StoryCapture &c) { return c.place >= static_cast<int>(places_.size()); };
@@ -241,6 +247,7 @@ std::string StoryEncode(const MatchStory &story)
 	std::string out;
 	PutU32(out, kVersion);
 	PutU32(out, story.FromMs());
+	PutU32(out, story.EndMs());
 	PutU32(out, static_cast<uint32_t>(story.Places().size()));
 	for (const StoryPlace &p : story.Places()) {
 		PutInt(out, p.x);
@@ -288,7 +295,7 @@ bool StoryDecode(const std::string &data, MatchStory &story)
 	if (!tail.U32(size) || size > data.size() - kTailEnd) return false;
 	Reader r{data, data.size() - kTailEnd - size, data.size() - kTailEnd};
 	MatchStory read;
-	if (!r.U32(version) || version < 1 || version > kVersion || !r.U32(read.fromMs_)) return false;
+	if (!r.U32(version) || version < 1 || version > kVersion || !r.U32(read.fromMs_) || (version >= 2 && !r.U32(read.endMs_))) return false;
 	if (!r.Count(count, kStoryMostPlaces)) return false;
 	for (uint32_t i = 0; i < count; i++) {
 		StoryPlace p;

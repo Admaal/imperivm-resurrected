@@ -66,6 +66,17 @@ static void MomentsCaptures()
 	CHECK(m[0].player == 1 && m[0].other == 0 && m[1].player == 0 && m[1].other == 1);
 }
 
+static void NoFirstOfAStoryHalfTold()
+{
+	MatchStory s;
+	s.Start(600000);
+	s.SeePlace(600000, 0, 0, kVillage, -1);
+	s.SeePlace(600000, 100, 0, kCity, 0);
+	s.SeePlace(700000, 0, 0, kVillage, 1);
+	s.SeePlace(800000, 100, 0, kCity, 1);
+	CHECK_EQ(Kinds(RecapMoments(s, {})), std::string("C"));
+}
+
 static void MomentsThatFit()
 {
 	MatchStory s;
@@ -124,6 +135,7 @@ int main()
 {
 	MomentsInOrder();
 	MomentsCaptures();
+	NoFirstOfAStoryHalfTold();
 	MomentsThatFit();
 	Standings();
 	StandingsBar();
