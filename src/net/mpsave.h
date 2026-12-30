@@ -27,3 +27,5 @@ MpSaveInfo MpSaveReadInfo(const std::string &path);
 void MpSaveSetPlayerCamera(int player, int x, int y);
 bool MpSaveLocalCamera(int &player, int &x, int &y);
 void MpSaveSetPendingCameras(const std::string &text);
+// The variables of the mods (JSON) that go with the pending load, set after it: only when everybody gets the same ones, or their games part.
+void MpSaveSetPendingVariables(const std::string &text);

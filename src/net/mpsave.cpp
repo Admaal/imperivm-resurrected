@@ -7,6 +7,7 @@
 #include <string>
 #include <cstdio>
 #include <mutex>
+#include <utility>
 #include <vector>
 #include <cstdint>
 
@@ -19,7 +20,9 @@
 #include "game/worldcam.h"
 #include "hooks/gamestate.h"
 #include "net/mpsave.h"
+#include "net/reloadvars.h"
 #include "net/rejoin.h"
+#include "mods/modvars.h"
 #include "mods/savelib.h"
 #include "addr/engine.h"
 #include "addr/state.h"
@@ -216,6 +219,7 @@ std::mutex g_camLock;
 int g_camX[16], g_camY[16];
 bool g_camValid[16] = {};
 std::string g_pendingCams;
+std::string g_pendingVariables;
 
 bool LocalCamera(int &player, int &x, int &y)
 {
@@ -302,6 +306,7 @@ int __fastcall HookStartNetwork(void *game, void *edx, int arg)
 {
 	const std::string path = g_pendingSave;
 	g_pendingSave.clear();
+	const std::string variables = std::exchange(g_pendingVariables, {});
 	if (path.empty()) return g_origStartNetwork(game, edx, arg);
 	char *gs = *reinterpret_cast<char **>(addr::kGameSettings);
 	char *g = static_cast<char *>(game);
@@ -333,6 +338,12 @@ int __fastcall HookStartNetwork(void *game, void *edx, int arg)
 	}
 	const std::string exact = ExactSaveRead(path.c_str());
 	if (!exact.empty()) ExactSavePut(exact);
+	// Starting the match cleared them (HookStartVictory).
+	Json kept;
+	if (ReloadVariablesRead(variables, kept)) {
+		ModVarsFromJson(kept);
+		LogI("match", "online game: %d mod variables put back", ModVarsCount());
+	}
 	reinterpret_cast<ThisInt_t>(addr::kSetCurrentPlayer)(game, nullptr, local);
 	typedef void *(__fastcall * AssignCstr_t)(void *str, void *edx, const char *text);
 	typedef void(__cdecl * CreatePlayerAI_t)(int player, char *profile, short difficulty);
@@ -431,6 +442,7 @@ void InstallMpSave(bool knownExe)
 void MpSaveSetPendingLoad(const std::string &path)
 {
 	g_pendingSave = path;
+	g_pendingVariables.clear();
 }
 
 std::string MpSavePendingLoad()
@@ -486,4 +498,9 @@ bool MpSaveLocalCamera(int &player, int &x, int &y)
 void MpSaveSetPendingCameras(const std::string &text)
 {
 	g_pendingCams = text;
+}
+
+void MpSaveSetPendingVariables(const std::string &text)
+{
+	g_pendingVariables = text;
 }

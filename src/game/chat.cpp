@@ -23,6 +23,7 @@
 #include "core/log.h"
 #include "core/winpath.h"
 #include "i18n/tr.h"
+#include "game/allyorders.h"
 #include "game/bigmap.h"
 #include "game/chat.h"
 #include "game/worldcam.h"
@@ -32,6 +33,7 @@
 #include "game/zoomview.h"
 #include "game/worldzoom.h"
 #include "hooks/hookcount.h"
+#include "mods/modvars.h"
 
 namespace {
 
@@ -451,6 +453,13 @@ void CallExecute(void *cmd)
 	g_suppressConsole = 0;
 }
 
+int PingTypeOfLine(const std::string &text, bool location)
+{
+	std::vector<std::string> phrases[kPingTypes];
+	for (int t = 0; t < kPingTypes; t++) phrases[t] = TrAllLanguages(ChatPingPhrase(t));
+	return ChatPingTypeOf(text, location, phrases);
+}
+
 ChatEntry EntryOf(const RawChat &c)
 {
 	ChatEntry e;
@@ -476,9 +485,7 @@ ChatEntry EntryOf(const RawChat &c)
 	e.x = c.at[0];
 	e.y = c.at[1];
 	e.own = c.own;
-	std::vector<std::string> phrases[kPingTypes];
-	for (int t = 0; t < kPingTypes; t++) phrases[t] = TrAllLanguages(ChatPingPhrase(t));
-	e.ping = ChatPingTypeOf(e.text, e.location, phrases);
+	e.ping = PingTypeOfLine(e.text, e.location);
 	return e;
 }
 
@@ -511,8 +518,53 @@ Muted &MutedNow()
 	return g_muted;
 }
 
+struct RawOrder {
+	int sender = -1;
+	int at[2] = {-1, -1};
+	char text[256] = {};
+};
+
+// A line with a location, whoever it went to: nothing of the local player is read. The point, in the map's own units, as the scripts use.
+bool ReadOrder(const char *cmd, RawOrder &o)
+{
+	__try {
+		if (!Game() || *reinterpret_cast<int *>(addr::kEditorMode) != 0) return false;
+		const char *sender = Field<const char *>(cmd, kCmdPlayer);
+		const unsigned in[2] = {Field<unsigned>(cmd, kCmdLocation), Field<unsigned>(cmd, kCmdLocation + 4)};
+		if (!sender || static_cast<int>(in[0]) < 0 || static_cast<int>(in[1]) < 0) return false;
+		CopyGameString(o.text, sizeof(o.text), cmd + kCmdText);
+		if (!o.text[0]) return false;
+		o.sender = Field<int>(sender, layout::kPlayerId);
+		unsigned at[2] = {};
+		reinterpret_cast<ScreenToMap_t>(addr::kScreenToMap)(at, in);
+		o.at[0] = static_cast<int>(at[0]);
+		o.at[1] = static_cast<int>(at[1]);
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+}
+
+// Every computer keeps the order, also one that does not show the line (it was for others, or its player is muted here): the scripts of
+// the AI run the same on all of them.
+void KeepOrder(const char *cmd)
+{
+	RawOrder o;
+	if (!ReadOrder(cmd, o)) return;
+	const int player = o.sender + 1;
+	const int ping = PingTypeOfLine(o.text, true);
+	const std::vector<AllyOrderVar> vars = AllyOrderVars(player, ping, o.at[0], o.at[1], ModVarsGet(AllyOrderKey(player, "Count")));
+	if (vars.empty()) return;
+	bool kept = true;
+	for (const AllyOrderVar &v : vars) kept = ModVarsSet(v.key, v.value) && kept;
+	LogAt(kept ? kLogInfo : kLogError, "game", "chat: order of player %d to the AI of their side: %s at %d,%d%s", player, ping == kPingAttack ? "attack" : "defend", o.at[0], o.at[1],
+		kept ? "" : ", NOT kept: too many mod variables");
+}
+
 void __fastcall HookExecute(void *cmd)
 {
+	KeepOrder(static_cast<const char *>(cmd));
 	RawChat raw;
 	if (!g_ready || !g_openHandler || !ReadChat(static_cast<const char *>(cmd), raw) || !raw.show) {
 		g_origExecute(cmd);
@@ -542,7 +594,7 @@ void __fastcall HookExecute(void *cmd)
 		CallExecuteWithoutLocation(cmd);
 		const bool shown = NotifyPing(e.ping, raw.at[0], raw.at[1]);
 		if (shown) TrackMark(e.ping, raw.sender, raw.at[0], raw.at[1]);
-		LogI("game", "chat: %s ping from player %d at %d,%d, %s", e.ping == kPingAttack ? "attack" : e.ping == kPingDanger ? "danger" : "regroup", raw.sender + 1, raw.at[0], raw.at[1],
+		LogI("game", "chat: %s ping from player %d at %d,%d, %s", e.ping == kPingAttack ? "attack" : e.ping == kPingDefend ? "defend" : "regroup", raw.sender + 1, raw.at[0], raw.at[1],
 			shown ? "notified here" : "NOT notified here");
 	}
 	else {
@@ -831,7 +883,7 @@ bool ChatPing(int mouseX, int mouseY, bool haveMouse, const char *how, int type,
 	const bool shown = NotifyPing(type, point[0], point[1]);
 	if (shown) TrackMark(type, raw.local, point[0], point[1]);
 	const int humans = OtherHumans(m);
-	static const char *const kTypeNames[kPingTypes] = {"here", "attack", "danger", "regroup"};
+	static const char *const kTypeNames[kPingTypes] = {"here", "attack", "defend", "regroup"};
 	LogAt(ok && shown ? kLogInfo : kLogError, "game", "chat: %s ping (%s) at %d,%d from %s: %s to %s (%d other humans), %s here", kTypeNames[type], how, point[0], point[1], from,
 		ok ? "sent" : "NOT sent", target.kind == kTargetAllies ? "the allies" : target.kind == kTargetPlayer ? "one player" : "everyone", humans,
 		shown ? "notified" : "NOT notified");
@@ -918,6 +970,23 @@ void ChatAddLocalEntry(ChatEntry e)
 }
 
 bool ChatAddGameNotice(const std::string &text, bool error) { return AddGameLine(text.c_str(), error); }
+
+void ChatAllyReply(int player, int to, int reply, int number)
+{
+	const char *phrase = AllyReplyPhrase(reply);
+	RawMatch raw;
+	if (!phrase || player < 0 || player >= kSlots || !InMatch() || !ReadRaw(raw) || !AllyReplyShown(raw.local, to, raw.enemies, raw.demo)) return;
+	ChatEntry e;
+	e.arrivedMs = GetTickCount();
+	e.clockMs = raw.clock;
+	e.scope = kChatAllies;
+	e.sender = player;
+	e.name = RoomNameShown(player, raw.players[player].name);
+	e.rgb = raw.players[player].rgb;
+	e.text = strstr(phrase, "%s") ? TrFmt(phrase, {std::to_string(number)}) : Tr(phrase);
+	std::lock_guard<std::mutex> lock(g_logLock);
+	g_log.Add(std::move(e));
+}
 
 void ChatAddLocal(const std::string &text)
 {

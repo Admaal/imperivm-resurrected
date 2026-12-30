@@ -6,6 +6,14 @@
 #include <algorithm>
 #include <cstdio>
 
+void StatsGoldEarned(StatSample &sample)
+{
+	int32_t &captured = sample.values[kStatGoldCaptured];
+	if (captured >= 0) return;
+	captured = 0;
+	sample.values[kStatGoldTotal] = sample.values[kStatGoldTaxes] + sample.values[kStatGoldOther];
+}
+
 void StatsHistory::Clear()
 {
 	for (std::vector<StatSample> &samples : samples_) samples.clear();
@@ -157,6 +165,7 @@ bool StatsDecode(const std::string &data, StatsHistory &history, std::vector<Sta
 				if (!r.U32(value)) return false;
 				if (m < kStatMetricCount) s.values[m] = static_cast<int32_t>(value);
 			}
+			StatsGoldEarned(s);
 			read.AddRestored(info.index, s);
 		}
 		readPlayers.push_back(info);

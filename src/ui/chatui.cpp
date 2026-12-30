@@ -102,7 +102,7 @@ int g_frameW = 1280, g_frameH = 768;
 // The menu shows once the button has been held this long, or as soon as the mouse leaves the dead zone; a quick click sends the
 // default type without it ever appearing.
 const DWORD kMenuDelayMs = 180;
-const char *const kTypeNames[kPingTypes] = {"here", "attack", "danger", "regroup"};
+const char *const kTypeNames[kPingTypes] = {"here", "attack", "defend", "regroup"};
 
 bool OtherScreenOpen()
 {
@@ -205,11 +205,11 @@ void ShowHelp()
 	HelpEntry(kLocalRow, Tr("close"), "", {{VK_ESCAPE, 0}});
 	HelpEntry(kLocalSection, Tr("Marks"));
 	const unsigned clickVk = ControlsPingClickVk();
-	if (clickVk) HelpEntry(kLocalRow, Tr("hold and point: on my way, attack, danger, regroup"), "", {{static_cast<unsigned short>(clickVk), 0}}, "", true);
+	if (clickVk) HelpEntry(kLocalRow, Tr("hold and point: on my way, attack, defend, regroup"), "", {{static_cast<unsigned short>(clickVk), 0}}, "", true);
 	const struct {
 		int id;
 		const char *what;
-	} keys[] = {{kModKeyPing, "on my way"}, {kModKeyPingAttack, "attack here"}, {kModKeyPingDanger, "danger"}, {kModKeyPingRegroup, "regroup"}};
+	} keys[] = {{kModKeyPing, "on my way"}, {kModKeyPingAttack, "attack here"}, {kModKeyPingDanger, "defend here"}, {kModKeyPingRegroup, "regroup"}};
 	for (const auto &k : keys) {
 		const ControlKey key = ControlsModKey(k.id);
 		if (key.vk) HelpEntry(kLocalRow, Tr(k.what), "", {key});

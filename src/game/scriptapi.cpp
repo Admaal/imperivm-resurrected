@@ -5,6 +5,7 @@
 
 #include "game/scriptapi.h"
 #include "core/log.h"
+#include "game/chat.h"
 #include "game/civs.h"
 #include "game/cmdcheck.h"
 #include "mods/mods.h"
@@ -290,6 +291,16 @@ int __cdecl Mod_GateParts(int *pSP)
 	return 0;
 }
 
+int __cdecl Mod_AllyReply(int *pSP)
+{
+	const int number = PopInt(pSP);
+	const int reply = PopInt(pSP);
+	const int to = PopInt(pSP);
+	const int player = PopInt(pSP);
+	ChatAllyReply(player - 1, to - 1, reply, number);
+	return 0;
+}
+
 struct Native {
 	NativeFn fn;
 	const char *name;
@@ -315,6 +326,7 @@ const Native kNatives[] = {
 	{Mod_CanExecCmd, "Mod_CanExecCmd", "bool, Obj obj, str command"},
 	{Mod_OffersCmd, "Mod_OffersCmd", "bool, Obj obj, str command"},
 	{Mod_GateParts, "Mod_GateParts", "bool, Obj unit, Obj hero"},
+	{Mod_AllyReply, "Mod_AllyReply", "void, int player, int to, int reply, int number"},
 };
 
 int __cdecl RegisterModNatives(void *engine)

@@ -16,6 +16,7 @@
 #include "game/allycolors.h"
 #include "game/gamelayout.h"
 #include "game/roomnames.h"
+#include "game/storywatch.h"
 #include "hooks/gameload.h"
 #include "core/winpath.h"
 #include "mods/modvars.h"
@@ -219,6 +220,8 @@ void Sample(const char *game, uint32_t clock)
 		if (!ReadPlayer(game, index, raw) || !raw.active) continue;
 		active[index] = true;
 		if (!ReadSample(game, index, clock, raw, s)) continue;
+		// Only here: what the league reports stays as the game has it.
+		StatsGoldEarned(s);
 		g_history.Add(index, s);
 		StatsPlayerInfo &info = g_info[index];
 		info.index = index;
@@ -358,6 +361,7 @@ void AfterGameLoad(const char *path, int result)
 
 void Reset(char *game)
 {
+	StoryWatchReset();
 	g_history.Clear();
 	for (bool &seen : g_seen) seen = false;
 	g_game = game;
@@ -395,6 +399,7 @@ void GameStatsTick()
 			LogD("saves", "history restored up to %u ms of the game", g_lastSample);
 		}
 		else if (!g_loadData.empty()) LogW("saves", "the history of the loaded game could not be read");
+		StoryWatchLoaded(g_loadData, clock);
 		g_loadData.clear();
 		g_lastClock = clock;
 		return;
@@ -408,6 +413,7 @@ void GameStatsTick()
 	// The clock may stop once the game is won: the end is looked for at every tick of a game that ran.
 	if (g_startSec) NoteEnd(game);
 	if (!advanced || firstTick) return;
+	StoryWatchTick(clock);
 	if (g_sampled && clock - g_lastSample < g_history.IntervalMs()) return;
 	Sample(game, clock);
 }
@@ -437,11 +443,13 @@ void GameStatsSampleNow()
 	if (!ReadClock(game, clock)) return;
 	if (game != g_game || clock < g_lastClock) Reset(game);
 	g_lastClock = clock;
+	StoryWatchNow(clock);
 	Sample(game, clock);
 }
 
 void InstallGameStats(bool knownExe)
 {
+	if (knownExe) InstallStoryWatch();
 	if (!InstallGameLoadHook(knownExe)) return;
 	OnGameLoadedFrom(&AfterGameLoad);
 }
@@ -461,7 +469,7 @@ std::string GameStatsBytes()
 	GameStatsSampleNow();
 	if (g_history.Empty()) return {};
 	const std::shared_ptr<const StatsSnapshot> data = GameStatsSnapshot();
-	return StatsEncode(data->history, data->players);
+	return StatsEncode(data->history, data->players) + StoryWatchBytes();
 }
 
 void GameStatsWriteBytes(const std::string &saveFile, const std::string &bytes)
