@@ -11,9 +11,11 @@
 #include "core/log.h"
 #include "game/gamemenu.h"
 #include "game/gamestats.h"
+#include "game/heroportrait.h"
 #include "game/options.h"
 #include "ui/fullscreen.h"
 #include "ui/gamemenuui_view.h"
+#include "ui/matchrecapui_view.h"
 #include "ui/matchstoryui_view.h"
 #include "ui/modui.h"
 #include "ui/mpui.h"
@@ -117,6 +119,8 @@ void ReadStatistics(void *dlg, View &v)
 	for (int row = 0; row < count; row++) v.statsPlayers.push_back(StatisticsPlayerIndex(dlg, row));
 	v.statsData = GameStatsSnapshot();
 	v.story = StoryWatchView();
+	if (!v.story) return;
+	for (const std::string &cls : RecapHeroClasses(v.story->story)) v.portraits[cls] = HeroPortrait(cls);
 }
 
 StatsFilters OpeningFilters()
@@ -141,6 +145,11 @@ void ApplyStatsClick(StatsFilters &f, int action, int arg)
 	case kActZoomOut: f.zoom = StatsWindow(); break;
 	case kActGroup: f.group = arg; break;
 	case kActPlayer: f.hidden ^= 1u << arg; break;
+	case kActRecapMoment:
+		f.view = kViewStory;
+		f.story = StoryPlayback();
+		f.story.at = static_cast<uint32_t>(arg);
+		break;
 	default: break;
 	}
 }

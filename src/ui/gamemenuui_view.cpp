@@ -10,6 +10,7 @@
 
 #include "ui/fullscreen.h"
 #include "ui/leagueui.h"
+#include "ui/matchrecapui_view.h"
 #include "ui/matchstoryui_view.h"
 #include "ui/widgets.h"
 
@@ -51,7 +52,7 @@ const Category kCategories[] = {
 const char *const kGroupLabels[] = {"All", "Humans", "My team", "Rivals"};
 
 constexpr int kPad = 24, kRailW = 216, kMainX = kPad + kRailW + 16, kMainW = kStatsW - kMainX - kPad, kFooterY = 622;
-constexpr BYTE kStatsWindowOpacity = 126, kStatsCardOpacity = 72, kStatsHighlightOpacity = 80;
+constexpr BYTE kStatsWindowOpacity = 238, kStatsCardOpacity = 72, kStatsHighlightOpacity = 80;
 
 COLORREF ColorOf(const StatsPlayerInfo &info) { return RGB(info.rgb >> 16 & 255, info.rgb >> 8 & 255, info.rgb & 255); }
 
@@ -622,9 +623,6 @@ void PaintStatistics(Painter &p, const View &v)
 	PaintWindowHeading(p, kStatsW, "Statistics");
 
 	const std::vector<const StatsPlayerInfo *> players = ListedPlayers(v);
-	PaintRail(p, v, players);
-	p.Fill(kPad + kRailW + 7, 92, 1, kFooterY - 92 - 8, pal::hairline);
-
 	constexpr int kViewW = 100, kZoomOutW = 190, kChipH = 28, kChipsY = 92, kTabsY = 126, kTabH = 34, kBoardTop = 168, kBottom = kFooterY - 10;
 	const bool hasData = v.statsData && !v.statsData->history.Empty();
 	// Without allies a team is just a player, and this view would repeat the previous one.
@@ -635,6 +633,12 @@ void PaintStatistics(Painter &p, const View &v)
 	static const char *const kViewLabels[] = {"Summary", "Players", "Teams", "Map"};
 	const bool hasStory = hasData && v.story;
 	const int view = !anyTeam && v.stats.view == kViewTeams ? kViewPlayers : !hasStory && v.stats.view == kViewStory ? kViewSummary : v.stats.view;
+	// The summary of a match that is over has the whole window.
+	const bool recap = hasStory && view == kViewSummary;
+	if (!recap) {
+		PaintRail(p, v, players);
+		p.Fill(kPad + kRailW + 7, 92, 1, kFooterY - 92 - 8, pal::hairline);
+	}
 	int viewCount = 0;
 	for (const int kind : {kViewSummary, kViewPlayers, kViewTeams, kViewStory}) {
 		if ((kind == kViewTeams && !anyTeam) || (kind == kViewStory && !hasStory)) continue;
@@ -644,6 +648,9 @@ void PaintStatistics(Painter &p, const View &v)
 	if (!hasData) {
 		p.Font(0);
 		p.Text(kMainX, 200, kMainW, 60, "No data for this period yet.", pal::textDim, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+	}
+	else if (recap) {
+		PaintRecap(p, v, players, kPad, kTabsY + 4, kStatsW - 2 * kPad, kBottom - kTabsY - 4);
 	}
 	else if (view == kViewSummary) {
 		PaintSummary(p, v, players, kTabsY + 4, kBottom);

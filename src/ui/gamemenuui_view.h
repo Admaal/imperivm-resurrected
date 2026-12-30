@@ -3,10 +3,12 @@
 // Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
 #pragma once
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "game/battlelist.h"
 #include "game/gamestats.h"
 #include "game/storywatch.h"
 #include "ui/uikit.h"
@@ -15,7 +17,7 @@ namespace ui { struct PanelRender; }
 
 namespace gamemenuui {
 
-enum Action { kActNone, kActButton, kActYes, kActNo, kActCategory, kActView, kActMetric, kActZoomOut, kActGroup, kActPlayer, kActChartArea, kActStoryPlay, kActStoryBar, kActStoryBattle };
+enum Action { kActNone, kActButton, kActYes, kActNo, kActCategory, kActView, kActMetric, kActZoomOut, kActGroup, kActPlayer, kActChartArea, kActStoryPlay, kActStoryBar, kActStoryBattle, kActRecapMoment };
 enum StatsViewKind { kViewSummary, kViewPlayers, kViewTeams, kViewStory };
 
 struct Row {
@@ -57,6 +59,8 @@ struct View {
 	std::shared_ptr<const StatsSnapshot> statsData;
 	// Null until the player's match is over.
 	std::shared_ptr<const StoryView> story;
+	// The heroes' portraits by their class (game/heroportrait.h).
+	std::map<std::string, std::shared_ptr<const BattleImage>> portraits;
 };
 
 constexpr int kMenuW = 460, kConfirmW = 560, kConfirmH = 220, kStatsW = 1040, kStatsH = 680;
