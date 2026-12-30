@@ -360,6 +360,41 @@ static void ZoomKeepsAMinimumSpanInsideTheLimits()
 	CHECK_EQ(z.to, 3000u);
 }
 
+static StatSample Gold(uint32_t ms, int taxes, int captured, int other)
+{
+	StatSample s = At(ms);
+	s.values[kStatGoldTaxes] = taxes;
+	s.values[kStatGoldCaptured] = captured;
+	s.values[kStatGoldOther] = other;
+	s.values[kStatGoldTotal] = taxes + captured + other;
+	return s;
+}
+
+static void LostGoldIsNotEarnedBelowZero()
+{
+	// A fortress lost with a hundred million inside.
+	StatSample s = Gold(1000, 70808, -100000000, 20);
+	StatsGoldEarned(s);
+	CHECK_EQ(s.values[kStatGoldCaptured], 0);
+	CHECK_EQ(s.values[kStatGoldTotal], 70828);
+	StatsGoldEarned(s);
+	CHECK_EQ(s.values[kStatGoldTotal], 70828);
+	StatSample won = Gold(1000, 3525, 200003500, 16500);
+	StatsGoldEarned(won);
+	CHECK_EQ(won.values[kStatGoldCaptured], 200003500);
+	CHECK_EQ(won.values[kStatGoldTotal], 200023525);
+	// A save from before has it as the game counts it.
+	StatsHistory h;
+	h.Add(3, Gold(1000, 500, 0, 0));
+	h.Add(3, Gold(2000, 600, -100000000, 0));
+	StatsPlayerInfo info;
+	info.index = 3;
+	StatsHistory read;
+	std::vector<StatsPlayerInfo> players;
+	CHECK(StatsDecode(StatsEncode(h, {info}), read, players));
+	CHECK(read.Samples(3).size() == 2 && read.Samples(3)[1].values[kStatGoldTotal] == 600 && read.Samples(3)[1].values[kStatGoldCaptured] == 0);
+}
+
 int main()
 {
 	ZoomsIntoTheSelection();
@@ -383,5 +418,6 @@ int main()
 	FindsTheSampleAtATime();
 	AxisIsRoundAndCoversTheMaximum();
 	FormatsTexts();
+	LostGoldIsNotEarnedBelowZero();
 	return test::Summary("statshistory");
 }

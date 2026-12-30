@@ -22,6 +22,10 @@ struct StatSample {
 	int32_t values[kStatMetricCount] = {};
 };
 
+// The gold a player earned: the game takes from what they captured the gold inside each settlement they lose, and that is no gold earned
+// below zero. The total goes with it.
+void StatsGoldEarned(StatSample &sample);
+
 constexpr int kStatMaxPlayers = 16;
 
 struct StatsPlayerInfo {
