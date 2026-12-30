@@ -21,11 +21,13 @@ typedef unsigned(__fastcall *Height_t)(void *map, void *edx, unsigned *position)
 typedef int(__cdecl *IsDemo_t)();
 
 const uint32_t kLookEveryMs = 1000;
+// The state of a player who won.
+const int kStateWon = 3;
 // CVXMap: its settlements, a vector of pointers. CVXSettlement: the handle of its central building and its owner (a CVXPlayer).
 const ptrdiff_t kMapSettlements = 0x4c, kMapSettlementsEnd = 0x50, kSettlementCentre = 0x8c, kSettlementOwner = 0x90;
-// An object: its handle, its place, its flags, its class and its owner; a unit: its hero (a handle) and its level; a class: its name.
+// An object: its handle, its place, its flags, its class and its owner; a unit: its hero (a handle) and its level; a class: its id and its name.
 const ptrdiff_t kObjHandle = 8, kObjPos = 0x24, kObjFlags = 0x2c, kObjClass = 0x3c, kObjOwner = 0x70, kUnitHero = 0x170, kUnitLevel = 0x184;
-const ptrdiff_t kClassDisplayName = 0x8d4;
+const ptrdiff_t kClassId = 4, kClassDisplayName = 0x8d4;
 const unsigned kFlagUnit = 0x400000, kFlagHero = 0x1000000, kNoHandle = 0xffff;
 const int kMostSettlements = 1024;
 const uint8_t kNotShown = 0xff;
@@ -102,11 +104,19 @@ struct RawKill {
 	int x = 0, y = 0, killer = -1, victim = -1, level = 0;
 	bool enemies = false;
 	uint32_t heroKey = 0, deadHero = 0;
-	char name[kStoryMostName + 1] = {};
+	char name[kStoryMostName + 1] = {}, cls[kStoryMostName + 2] = {};
 };
 
 // Handles start at 0: a key is never 0.
 uint32_t KeyOf(const char *hero) { return Field<uint16_t>(hero, kObjHandle) + 1u; }
+
+// Inside a __try of the caller: a std::string of the game, at most `most` of it.
+void CopyText(const char *string, char *out, size_t most)
+{
+	const char *text = layout::StringChars(string);
+	const size_t size = layout::StringSize(string);
+	for (size_t i = 0; text && i < size && i < most && text[i]; i++) out[i] = text[i];
+}
 
 bool ReadKill(const char *killer, const char *victim, RawKill &out)
 {
@@ -144,9 +154,9 @@ bool ReadKill(const char *killer, const char *victim, RawKill &out)
 		if (!hero || !(Field<unsigned>(hero, kObjFlags) & kFlagHero) || Field<const char *>(hero, kObjOwner) != by) return true;
 		const char *cls = Field<const char *>(hero, kObjClass);
 		if (!cls) return true;
-		const char *name = layout::StringChars(cls + kClassDisplayName);
-		const unsigned size = layout::StringSize(cls + kClassDisplayName);
-		for (unsigned i = 0; name && i < size && i < kStoryMostName && name[i]; i++) out.name[i] = name[i];
+		CopyText(cls + kClassDisplayName, out.name, kStoryMostName);
+		// One more than fits: a longer id is refused, not cut into another.
+		CopyText(cls + kClassId, out.cls, kStoryMostName + 1);
 		out.level = Field<int>(hero, kUnitLevel);
 		out.heroKey = KeyOf(hero);
 		return true;
@@ -169,22 +179,24 @@ void OnKill(const void *killer, const void *victim)
 	kill.enemies = raw.enemies;
 	kill.heroKey = raw.heroKey;
 	kill.heroName = raw.name;
+	kill.heroClass = raw.cls;
 	kill.heroLevel = raw.level;
 	g_story.Kill(kill);
 	if (raw.deadHero) g_story.HeroDied(raw.deadHero);
 	g_changed = true;
 }
 
-bool LocalOver()
+// The state of the local player, or that of one who plays in a replay or when it cannot be read.
+int LocalState()
 {
 	__try {
 		const char *game = *reinterpret_cast<const char *const *>(addr::kGame);
 		const char *local = game ? layout::LocalPlayer(game) : nullptr;
-		if (!local || reinterpret_cast<IsDemo_t>(addr::kIsDemoPlayback)()) return false;
-		return Field<int>(local, layout::kPlayerState) != layout::kStatePlaying;
+		if (!local || reinterpret_cast<IsDemo_t>(addr::kIsDemoPlayback)()) return layout::kStatePlaying;
+		return Field<int>(local, layout::kPlayerState);
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
-		return false;
+		return layout::kStatePlaying;
 	}
 }
 }
@@ -244,7 +256,8 @@ std::string StoryWatchBytes() { return StoryEncode(g_story); }
 
 std::shared_ptr<const StoryView> StoryWatchView()
 {
-	if (!LocalOver() || g_story.Places().empty()) return nullptr;
+	const int state = LocalState();
+	if (state == layout::kStatePlaying || g_story.Places().empty()) return nullptr;
 	if (!g_overSaid) {
 		g_overSaid = true;
 		uint32_t deaths = 0;
@@ -253,10 +266,12 @@ std::shared_ptr<const StoryView> StoryWatchView()
 			static_cast<int>(g_story.Captures().size()), static_cast<int>(g_story.Battles().size()), deaths, static_cast<int>(g_story.Heroes().size()),
 			WorldTerrainPictureNow().sketch ? "drawn" : "not drawn");
 	}
-	if (g_changed || !g_view) {
+	const bool won = state == kStateWon;
+	if (g_changed || !g_view || g_view->won != won) {
 		auto view = std::make_shared<StoryView>();
 		view->story = g_story;
 		view->lastMs = g_lastMs;
+		view->won = won;
 		view->land = WorldTerrainPictureNow();
 		g_view = view;
 		g_changed = false;

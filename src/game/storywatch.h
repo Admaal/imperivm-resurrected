@@ -14,6 +14,8 @@
 struct StoryView {
 	MatchStory story;
 	uint32_t lastMs = 0;
+	// The local player won it.
+	bool won = false;
 	WorldTerrainPicture land;
 };
 
