@@ -170,10 +170,6 @@ void DoAction(int action, int arg)
 			RankedAction(kRkMasteryClose);
 			break;
 		}
-		if (g_s.view == kViewRanked && g_s.ranked.detailMatch) {
-			RankedAction(kRkDetailClose);
-			break;
-		}
 		if (g_s.recoverAsk) {
 			DoAction(kRecoverNo, 0);
 			break;
@@ -653,8 +649,15 @@ void DoAction(int action, int arg)
 		g_s.filter = arg;
 		SelectRoom(0);
 		g_s.detail.scroll = 0;
-		g_s.scrolls.pos.erase(kPaneLobbyRooms);
+		g_s.pages[kPagesRooms] = 0;
 		break;
+	case kTurnPage: {
+		const int table = arg >> 16, page = arg & 0xffff;
+		if (table == kPagesBoard) RankedBoardAsk(page * RankedBoardRows(), false);
+		else if (table == kPagesHistory) RankedHistoryTurn(page);
+		else if (table >= 0 && table < kPagedTables) g_s.pages[table] = page;
+		break;
+	}
 	case kGRuleToggle:
 		g_s.game.rules ^= static_cast<unsigned>(arg);
 		GameRoomSetRules(g_s.game.rules);
@@ -1098,6 +1101,7 @@ void SearchChanged()
 {
 	SelectRoom(0);
 	g_s.detail.scroll = 0;
+	g_s.pages[kPagesRooms] = 0;
 }
 
 bool TabSkip(int a)

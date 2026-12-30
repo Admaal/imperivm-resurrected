@@ -33,7 +33,7 @@ Span SpanOf(const View &v) { return {v.story->story.FromMs(), std::max(v.story->
 uint32_t MomentOf(const View &v)
 {
 	const Span s = SpanOf(v);
-	const StoryPlayback &play = v.stats.story;
+	const StoryPlayback &play = v.match.story;
 	if (!play.playing) return std::clamp(play.at, s.from, s.to);
 	return StoryPlayedTo(play.at, static_cast<uint32_t>(std::min<ULONGLONG>(GetTickCount64() - play.since, 0xffffffffu)), s.from, s.to);
 }
@@ -144,7 +144,7 @@ void PaintMap(Painter &p, const View &v, uint32_t now, int x, int y, int w, int 
 void PaintBar(Painter &p, const View &v, uint32_t now, int x, int y, int w)
 {
 	const Span s = SpanOf(v);
-	const bool playing = v.stats.story.playing && now < s.to;
+	const bool playing = v.match.story.playing && now < s.to;
 	p.Button(x, y, kPlayW, kBarH, playing ? "Pause" : "Play back", kActStoryPlay, 0, v.mouseX, v.mouseY);
 	p.Font(3);
 	TextAsIs(p, x + w - kTimeW, y, kTimeW, kBarH, StatsFormatTime(now) + " / " + StatsFormatTime(s.to), pal::text, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
@@ -235,7 +235,7 @@ void PaintStory(Painter &p, const View &v, int x, int y, int w, int h)
 
 void StoryDrag(View &v, int mouseX)
 {
-	StoryPlayback &play = v.stats.story;
+	StoryPlayback &play = v.match.story;
 	if (!v.story || play.dragRight <= play.dragLeft) return;
 	const Span s = SpanOf(v);
 	play.playing = false;
@@ -245,7 +245,7 @@ void StoryDrag(View &v, int mouseX)
 void StoryClick(View &v, int action, const RECT &rect, int mouseX)
 {
 	if (!v.story) return;
-	StoryPlayback &play = v.stats.story;
+	StoryPlayback &play = v.match.story;
 	const Span s = SpanOf(v);
 	const uint32_t now = MomentOf(v);
 	if (action == kActStoryBar) {

@@ -38,6 +38,7 @@
 #include "ui/mpui.h"
 #include "ui/diplomacyui.h"
 #include "ui/gamemenuui.h"
+#include "ui/gamepage.h"
 #include "ui/leaguedropui.h"
 #include "ui/leaguesearchui.h"
 #include "ui/mainmenuui.h"
@@ -705,13 +706,13 @@ bool TakeNewFrame(bool video, bool wasVideo, std::vector<uint32_t> &image, int &
 }
 
 struct UiNeeds {
-	bool saves, mods, mp, controls, options, gameMenu, drop, search, diplomacy, conquest, profile, battles, credits, chat, help, objectives, mainMenu;
+	bool saves, mods, mp, controls, options, gameMenu, drop, search, diplomacy, conquest, profile, gamePage, battles, credits, chat, help, objectives, mainMenu;
 	// Something moves on its own and needs every pass, not the 30 a second of a still screen.
 	bool animating = false;
 
 	bool Any() const
 	{
-		return saves || mods || mp || controls || options || gameMenu || drop || search || diplomacy || conquest || profile || battles || credits || chat ||
+		return saves || mods || mp || controls || options || gameMenu || drop || search || diplomacy || conquest || profile || gamePage || battles || credits || chat ||
 			help || objectives || mainMenu;
 	}
 };
@@ -719,7 +720,7 @@ struct UiNeeds {
 // Whether a screen of the mod covers the game's own: the menu screens it draws in place of the game's dialogs.
 bool CoversGameScreen(const UiNeeds &n)
 {
-	return n.mainMenu || n.battles || n.conquest || n.mp || n.saves || n.options || n.profile || n.credits || (n.mods && ModUiIsOpen());
+	return n.mainMenu || n.battles || n.conquest || n.mp || n.saves || n.options || n.profile || n.gamePage || n.credits || (n.mods && ModUiIsOpen());
 }
 
 // Going from one of those screens to the next, the game is a moment behind: its dialog for the new screen is made, and drawn, after
@@ -744,6 +745,7 @@ UiNeeds QueryUiNeeds()
 	n.diplomacy = DiplomacyUiNeedsDraw();
 	n.conquest = ConquestUiNeedsDraw();
 	n.profile = ProfileUiNeedsDraw();
+	n.gamePage = GamePageNeedsDraw();
 	n.battles = BattlesUiNeedsDraw();
 	n.credits = CreditsUiNeedsDraw();
 	n.chat = ChatUiNeedsDraw();
@@ -754,7 +756,7 @@ UiNeeds QueryUiNeeds()
 	return n;
 }
 
-void DrawUi(const UiNeeds &n, uint32_t *buf, int w, int h)
+void DrawUi(const UiNeeds &n, uint32_t *buf, int w, int h, const RECT *cleared)
 {
 	Guard("interface drawing", [&] {
 		if (n.mainMenu) {
@@ -770,8 +772,9 @@ void DrawUi(const UiNeeds &n, uint32_t *buf, int w, int h)
 		if (n.options && !(n.controls && ControlsUiInOptions())) OptionsUiDraw(buf, w, h);
 		if (n.diplomacy) DiplomacyUiDraw(buf, w, h);
 		if (n.drop) LeagueDropUiDraw(buf, w, h);
-		if (n.gameMenu) GameMenuUiDraw(buf, w, h, g_cleanCoveredStats);
-		if (n.profile) ProfileUiDraw(buf, w, h);
+		if (n.gameMenu) GameMenuUiDraw(buf, w, h, g_cleanCoveredStats, cleared);
+		if (n.profile && !n.gamePage) ProfileUiDraw(buf, w, h);
+		if (n.gamePage) GamePageDraw(buf, w, h);
 		if (n.credits) CreditsUiDraw(buf, w, h);
 		if (n.help) HelpUiDraw(buf, w, h);
 		if (n.objectives) ObjectivesUiDraw(buf, w, h);
@@ -973,14 +976,16 @@ DWORD WINAPI RenderThread(LPVOID)
 				if (!newFrame) CopyGameFrame(local, fw, fh);
 				mapCleared = false;
 				NotePaintedAll(fw, fh);
+				RECT clearedMap = {};
 				if (covered || needs.gameMenu) {
 					WorldCamSample cam;
 					if (const std::shared_ptr<const WorldFrame> world = worldNow(video, cam)) {
 						ClearMapView(local, fw, world->map);
 						mapCleared = true;
+						clearedMap = world->map;
 					}
 				}
-				DrawUi(needs, local.data(), fw, fh);
+				DrawUi(needs, local.data(), fw, fh, mapCleared ? &clearedMap : nullptr);
 				if (overlay) {
 					DrawPerfOverlay(local.data(), fw, fh, fps, gpu.bbW, gpu.bbH);
 				}
@@ -1050,6 +1055,7 @@ void GameThreadTicks()
 	DiplomacyUiGameTick();
 	ConquestUiGameTick();
 	ProfileUiGameTick();
+	GamePageGameTick();
 	BattlesUiGameTick();
 	CreditsUiGameTick();
 	ChatUiGameTick();

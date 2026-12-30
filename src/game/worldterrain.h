@@ -82,6 +82,8 @@ void WorldTerrainStep(const int bounds[4], float cx, float cy, double budgetMs);
 void WorldTerrainForget();
 // Game thread: the land of the match, for its story.
 WorldTerrainPicture WorldTerrainPictureNow();
+// Game thread: the match goes and is loaded again at another moment. A land drawn whole stays for it, if its map has the same one.
+void WorldTerrainLetGo();
 // Game thread: the frames of the water the game is at.
 WorldWaterNow WorldTerrainWaterNow();
 // Game thread: the part of the land under snow between these projected points, 0 to 1 (game/sky.h); 0 until the land is known.
