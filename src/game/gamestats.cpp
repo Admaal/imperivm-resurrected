@@ -220,6 +220,8 @@ void Sample(const char *game, uint32_t clock)
 		if (!ReadPlayer(game, index, raw) || !raw.active) continue;
 		active[index] = true;
 		if (!ReadSample(game, index, clock, raw, s)) continue;
+		// Only here: what the league reports stays as the game has it.
+		StatsGoldEarned(s);
 		g_history.Add(index, s);
 		StatsPlayerInfo &info = g_info[index];
 		info.index = index;
