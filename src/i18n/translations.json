@@ -4757,5 +4757,6 @@
 {"en":"%s takes a fortress from %s","es":"%s toma una fortaleza de %s","it":"%s prende una fortezza di %s"},
 {"en":"%s takes a fortress","es":"%s toma una fortaleza","it":"%s prende una fortezza"},
 {"en":"Nothing worth telling happened.","es":"No pasó nada digno de contar.","it":"Non è successo niente di notevole."},
-{"en":"%s kills","es":"%s bajas","it":"%s uccisioni"}
+{"en":"%s kills","es":"%s bajas","it":"%s uccisioni"},
+{"en":"The room is being left as you had it on this map.","es":"Se está dejando la sala como la tenías en este mapa.","it":"La stanza viene riportata a come l'avevi lasciata su questa mappa."}
 ]

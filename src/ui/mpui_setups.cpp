@@ -244,9 +244,8 @@ int MatchRoomSetup(const State &st)
 	return -1;
 }
 
-static RoomSetup CurrentSetup(const State &st, const std::string &name)
+static RoomSetup CurrentSetup(const GameRoomSnapshot &g, const std::string &name)
 {
-	const GameRoomSnapshot &g = st.game;
 	RoomSetup s;
 	s.name = name;
 	s.random = g.scenario.empty() && g.randomMap;
@@ -274,7 +273,12 @@ static RoomSetup CurrentSetup(const State &st, const std::string &name)
 
 std::string EncodeHostSetup(const State &st)
 {
-	return SetupJson(CurrentSetup(st, st.room.info.name)).Dump();
+	return EncodeRoomSetup(st.game, st.room.info.name);
+}
+
+std::string EncodeRoomSetup(const GameRoomSnapshot &g, const std::string &name)
+{
+	return SetupJson(CurrentSetup(g, name)).Dump();
 }
 
 bool DecodeHostSetup(const std::string &text, RoomSetup &setup)
@@ -287,7 +291,7 @@ bool DecodeHostSetup(const std::string &text, RoomSetup &setup)
 
 void SaveRoomSetup(State &st, const std::string &name)
 {
-	const RoomSetup s = CurrentSetup(st, name);
+	const RoomSetup s = CurrentSetup(st.game, name);
 	bool replaced = false;
 	for (RoomSetup &old : st.setups) {
 		if (old.name != name) continue;
