@@ -630,12 +630,15 @@ int __fastcall HookGameUpdate(void *game)
 	return r;
 }
 
+void NoteScene();
+
 }
 
 void OverlayInstall(bool knownExe)
 {
 	if (!knownExe) return;
 	DisplaySetWindowCursorCheck(&ControlsMapHasFocus);
+	WorldZoomOnScene(&NoteScene);
 	if (HookInstall(addr::kGameUpdate, &HookGameUpdate, &g_origGameUpdate)) {
 		LogD("perf", "panel: game update time measured in CVXGame::Update");
 	}
@@ -704,11 +707,12 @@ void NoteSlowFrame(double now, bool continuous)
 
 }
 
-void OverlayNoteFrame()
+namespace {
+
+// Game thread: an image of the game's, or a scene of the world that counts as one.
+void NoteFrame(double now)
 {
-	const double now = perf::QpcMs();
 	if (!g_gameThread.load()) g_gameThread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentThreadId());
-	g_blits++;
 	char *game = *reinterpret_cast<char **>(addr::kGame);
 	static char *lastGame = nullptr;
 	static double gameSince = 0;
@@ -737,6 +741,24 @@ void OverlayNoteFrame()
 	std::lock_guard<std::mutex> lock(g_frameMx);
 	g_game = state;
 	if (g_tracker.AddFrame(now, state.continuous)) g_frames++;
+}
+
+void NoteScene()
+{
+	const double now = perf::QpcMs();
+	{
+		std::lock_guard<std::mutex> lock(g_frameMx);
+		if (!g_tracker.SceneCounts(now)) return;
+	}
+	NoteFrame(now);
+}
+
+}
+
+void OverlayNoteFrame()
+{
+	g_blits++;
+	NoteFrame(perf::QpcMs());
 }
 
 bool OverlayNeedsRedraw()

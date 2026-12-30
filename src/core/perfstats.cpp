@@ -84,6 +84,8 @@ void FrameTracker::ResolvePending(float nextMs, bool continuous)
 	}
 }
 
+bool FrameTracker::SceneCounts(double nowMs) const { return last_ >= 0 && nowMs - last_ >= kSceneMs; }
+
 bool FrameTracker::AddFrame(double nowMs, bool continuous)
 {
 	if (last_ < 0) {

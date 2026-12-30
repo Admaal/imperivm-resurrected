@@ -174,6 +174,8 @@ bool WorldZoomTakeViewRect(const int *rect);
 void WorldZoomNoteCenterOn(const int *pos);
 // Render thread: the world was drawn (the game's world stays silenced while this keeps coming).
 void WorldZoomNoteWorldDrawn();
+// Called on the game thread with each scene of the world taken to be drawn.
+void WorldZoomOnScene(void (*listener)());
 // Any thread: what to draw now, or null while the camera is off.
 std::shared_ptr<const WorldFrame> WorldZoomLatest();
 
