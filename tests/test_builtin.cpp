@@ -96,7 +96,8 @@ void SellsFoodOncePerRoundInTheGameIberianTactic()
 	CHECK_EQ(data, before + "\t\tif" + sell + between + "\t\tif" + sell);
 }
 
-// Advance gave her "advance" and "teach" again at once; when "teach" had nothing to do they went round within one tick, and the game hung.
+// Advance gave her "advance" and "teach" again at once, and "teach" leaves at once a ship, which the game finds for her as any other of the
+// military: with one in sight, and she where she was sent, they went round within one tick and the game hung.
 void WaitsBeforeTheEnchantressTeaches()
 {
 	const BuiltinText *fix = Find("data/subai/enchantress_advance.vs");

@@ -38,7 +38,6 @@
 #include "app/compat.h"
 #include "app/overlay.h"
 #include "app/render.h"
-#include "hooks/teachtarget.h"
 #include "hooks/tweaks.h"
 #include "mods/updater.h"
 #include "mods/vfs.h"
@@ -266,7 +265,6 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 		InstallCivAi(knownExe);
 		InstallDiag(knownExe);
 		BuiltinFixesInstall(knownExe);
-		InstallTeachTargetFix(knownExe);
 		InstallVfsHooks(knownExe);
 		InstallModsHooks(knownExe);
 		InstallNetModsHooks(knownExe);
