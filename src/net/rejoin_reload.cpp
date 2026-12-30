@@ -14,6 +14,7 @@
 #include "mods/modoptions.h"
 #include "net/mpsave.h"
 #include "net/netdrop.h"
+#include "net/reloadvars.h"
 #include "net/steamnet.h"
 #include "addr/state.h"
 #include "game/gamelayout.h"
@@ -211,6 +212,7 @@ void StartTick()
 	if (!LoadSettings(kReloadSettings, slot, g_reload.wire)) return ReloadCancel("could not read the game settings", false);
 	MpSaveSetPendingLoad(kReloadSave);
 	MpSaveSetPendingCameras(g_reload.cams);
+	MpSaveSetPendingVariables(ReloadVariables(g_reload.wireRaw, sizeof(WireState), g_reload.wire.settingsSize));
 	UiRejoinStarting();
 	*reinterpret_cast<int *>(*reinterpret_cast<char **>(addr::kMenuFrame) + 0x6c) = 1;
 	Arm(kRLoading, kLoadMs);
