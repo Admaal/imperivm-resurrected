@@ -76,10 +76,10 @@ Extent ExtentOf(Ornament ornament)
 
 int PingOf(const Line &l) { return l.ping >= 0 ? l.ping : l.location && l.text.empty() ? kPingHere : -1; }
 constexpr COLORREF kRegroup = RGB(0x7f, 0xb2, 0xe5);
-COLORREF PingColor(int type) { return type == kPingAttack ? kAttack : type == kPingDanger ? kDanger : type == kPingRegroup ? kRegroup : pal::text; }
+COLORREF PingColor(int type) { return type == kPingAttack ? kAttack : type == kPingDefend ? kDanger : type == kPingRegroup ? kRegroup : pal::text; }
 Ornament PingOrnament(int type)
 {
-	return type == kPingAttack ? kOrnamentSwords : type == kPingDanger ? kOrnamentFlag : type == kPingRegroup ? kOrnamentShields : kOrnamentPin;
+	return type == kPingAttack ? kOrnamentSwords : type == kPingDefend ? kOrnamentFlag : type == kPingRegroup ? kOrnamentShields : kOrnamentPin;
 }
 std::string PingText(const Line &l)
 {
@@ -611,7 +611,7 @@ RECT EmojiPlace(const Layout &L, const RECT &chat, float s, int w, int h)
 
 // A ring of a sector per ping round a hub that names the one under the mouse, which stands out by kRingHot.
 constexpr int kRingOuter = 92, kRingInner = 50, kRingHot = 6, kHub = 46, kMenuSize = 2 * (kRingOuter + kRingHot) + 8;
-const char *const kMenuLabels[kPingTypes] = {"On my way", "Attack here", "Danger", "Regroup"};
+const char *const kMenuLabels[kPingTypes] = {"On my way", "Attack here", "Defend here", "Regroup"};
 constexpr double kPi = 3.14159265358979;
 
 // Over the pass's own ground, black or white, so that Composite lets the game through in the rest of the pixel.
@@ -624,7 +624,7 @@ COLORREF Glass(COLORREF c, int alpha, bool white)
 // Dark enough for the cream icon to read on it.
 COLORREF SectorFill(int type)
 {
-	return type == kPingAttack ? pal::red : type == kPingDanger ? RGB(0x9a, 0x72, 0x22) : type == kPingRegroup ? RGB(0x2c, 0x4a, 0x6b) : pal::edgeHot;
+	return type == kPingAttack ? pal::red : type == kPingDefend ? RGB(0x9a, 0x72, 0x22) : type == kPingRegroup ? RGB(0x2c, 0x4a, 0x6b) : pal::edgeHot;
 }
 
 // Made once for each size: the menu repaints every frame it is open.
@@ -634,7 +634,7 @@ HBITMAP PingIconBitmap(int type, int w, int h)
 	const auto key = std::make_tuple(type, w, h);
 	const auto it = cache.find(key);
 	if (it != cache.end()) return it->second;
-	const PingIcon icon = type == kPingAttack ? kPingIconSwords : type == kPingDanger ? kPingIconVexillum : type == kPingRegroup ? kPingIconShields : kPingIconPin;
+	const PingIcon icon = type == kPingAttack ? kPingIconSwords : type == kPingDefend ? kPingIconVexillum : type == kPingRegroup ? kPingIconShields : kPingIconPin;
 	const std::vector<uint32_t> pixels = PingIconPixels(icon, w, h);
 	BITMAPINFO bi = {};
 	bi.bmiHeader.biSize = sizeof(bi.bmiHeader);

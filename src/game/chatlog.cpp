@@ -186,7 +186,7 @@ const char *ChatPingPhrase(int type)
 {
 	switch (type) {
 	case kPingAttack: return "Attack here!";
-	case kPingDanger: return "Danger!";
+	case kPingDefend: return "Defend here!";
 	case kPingRegroup: return "Regroup!";
 	default: return "On my way";
 	}

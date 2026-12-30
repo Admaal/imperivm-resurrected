@@ -518,7 +518,7 @@ const char *const kMenuKeys[] = {"Apply", "Reset", "Controls", "Play in window",
 	"Alerts", "Cutscenes", "Use up to 4 GB of memory", "Brightness", "Autosave",
 	"Save when leaving the game", "Language", "Updates", "Monitor", "Multiplayer", "Imperivm League", "Additional content",
 	// The titles of the chat's ping notifications (built-in patch of data/vxnotifications.xml).
-	"Attack here", "Danger"};
+	"Attack here", "Defend here"};
 
 // The game's own texts the mod renames, by their full key so that only these buttons change: the player screen is the
 // player's statistics now, and the game wrote "MultiJugador" in Spanish.
