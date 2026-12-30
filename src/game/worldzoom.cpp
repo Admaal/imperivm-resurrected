@@ -302,6 +302,7 @@ std::deque<std::shared_ptr<const WorldScene>> g_scenes;
 Playout g_playout;
 const size_t kScenesKept = 12;
 std::shared_ptr<const WorldScene> g_lastScene;
+void (*g_onScene)() = nullptr;
 uint64_t g_frameSerial = 0;
 int64_t g_capturedAt = 0;
 // What reading a scene takes lately.
@@ -1021,7 +1022,10 @@ void Capture(bool now, float toZ)
 		static int logged = 0;
 		if (logged++ < 4) LogE("game", "zoom: no memory for the objects");
 	}
-	if (scene) g_lastScene = scene;
+	if (scene) {
+		g_lastScene = scene;
+		if (g_onScene) g_onScene();
+	}
 	else g_timing.failed++;
 	std::shared_ptr<WorldFrame> frame;
 	try {
@@ -1776,6 +1780,8 @@ void WorldZoomNoteWorldDrawn()
 {
 	g_drawnAt = WorldCamNow();
 }
+
+void WorldZoomOnScene(void (*listener)()) { g_onScene = listener; }
 
 std::shared_ptr<const WorldFrame> WorldZoomLatest()
 {

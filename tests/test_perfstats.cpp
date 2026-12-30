@@ -287,6 +287,54 @@ static void Csv()
 	CHECK(csv.find("1 hitches") != std::string::npos);
 }
 
+// The game's images every `ms` from `from` to `to`, with the mod's scenes 17 ms apart between them.
+static void FeedWithScenes(FrameTracker &f, double from, double to, double ms)
+{
+	double image = from + ms, scene = from + 17;
+	while (image <= to || scene <= to) {
+		if (image <= scene) {
+			f.AddFrame(image, true);
+			image += ms;
+			continue;
+		}
+		if (f.SceneCounts(scene)) f.AddFrame(scene, true);
+		scene += 17;
+	}
+}
+
+static void ScenesBetweenTheTurns()
+{
+	// The end of a match, or its normal speed: some images in a row and then none until the next turn. The world never stops.
+	FrameTracker f;
+	Feed(f, 0, 10, 100, true);
+	for (int i = 0; i < 50; i++) {
+		FeedWithScenes(f, 1000 + i * 120, 1000 + i * 120 + 100, 100);
+		f.AddFrame(1000 + i * 120 + 110, true);
+	}
+	f.AddFrame(7020, true);
+	CHECK_EQ(static_cast<int>(All(f).hitches), 0);
+	CHECK(f.TotalHitches() == 0);
+}
+
+static void AStopIsStillAHitch()
+{
+	// Saving holds the game: neither images nor scenes come.
+	FrameTracker f;
+	FeedWithScenes(f, 0, 2000, 100);
+	const double last = f.LastFrameMs();
+	FeedWithScenes(f, last + 433, last + 2433, 100);
+	CHECK_EQ(static_cast<int>(f.TotalHitches()), 1);
+}
+
+static void ScenesAddNothingToAFastGame()
+{
+	FrameTracker images, both;
+	Feed(images, 0, 9, 500, true);
+	FeedWithScenes(both, 0, 4500, 9);
+	CHECK_EQ(static_cast<int>(both.Size()), static_cast<int>(images.Size()));
+	CHECK(!FrameTracker().SceneCounts(1000));
+}
+
 int main()
 {
 	Percentiles();
@@ -304,5 +352,8 @@ int main()
 	Columns();
 	Cpu();
 	Csv();
+	ScenesBetweenTheTurns();
+	AStopIsStillAHitch();
+	ScenesAddNothingToAFastGame();
 	return test::Summary("perfstats");
 }

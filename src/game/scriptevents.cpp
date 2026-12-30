@@ -89,6 +89,7 @@ ObjEvent g_onKill = {"OnObjectKill", "void, Obj killer, Obj victim"};
 ObjEvent g_onCapture = {"OnSettlementCaptured", "void, Obj building, int oldPlayer, int newPlayer"};
 ObjEvent g_onDefeat = {"OnPlayerDefeated", "void, int player"};
 void (*g_defeatListener)(int player) = nullptr;
+void (*g_killListener)(const void *killer, const void *victim) = nullptr;
 ObjEvent g_onAttack = {"OnAttackResolved", "void, Obj attacker, Obj victim, int damage"};
 
 struct AttackState {
@@ -221,6 +222,7 @@ void __cdecl HookProcessDeath(void *obj)
 
 void __fastcall HookOnKilled(void *killer, void *edx, void *victim)
 {
+	if (killer && victim && g_killListener) g_killListener(killer, victim);
 	if (killer && victim) FireObjEvent(g_onKill, killer, victim);
 	g_origOnKilled(killer, edx, victim);
 }
@@ -235,6 +237,7 @@ void __fastcall HookStartVictory(void *map)
 }
 
 void SetDefeatListener(void (*listener)(int player)) { g_defeatListener = listener; }
+void SetKillListener(void (*listener)(const void *killer, const void *victim)) { g_killListener = listener; }
 
 void InstallScriptEvents(bool knownExe)
 {

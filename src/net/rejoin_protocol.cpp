@@ -9,6 +9,7 @@
 #include "game/autosave.h"
 #include "game/gamelayout.h"
 #include "core/log.h"
+#include "mods/modvars.h"
 #include "net/leagueclient.h"
 #include "net/mpsave.h"
 #include "net/netdrop.h"
@@ -199,7 +200,9 @@ std::string BuildState(const std::string &saveData, unsigned round)
 	ws.settingsSize = static_cast<uint32_t>(settings.size());
 	ws.saveSize = static_cast<uint32_t>(saveData.size());
 	LogD("rejoin", "state at tick %d (fingerprint %08x, mask %02x, settings %u, save %u)", ws.tick, ws.hash58, ws.mask, ws.settingsSize, ws.saveSize);
-	return std::string(reinterpret_cast<const char *>(&ws), sizeof(ws)) + settings;
+	// The match is stopped, so these are the ones of the save: the scripts go on with them (MpSaveSetPendingVariables).
+	const std::string variables = ModVarsCount() > 0 ? ModVarsToJson().Dump() : std::string();
+	return std::string(reinterpret_cast<const char *>(&ws), sizeof(ws)) + settings + variables;
 }
 }
 

@@ -142,7 +142,7 @@ const Action kActions[] = {
 	{"cheats_panel", kPageMod, "Cheats: open or close the panel", "only if the game allows cheats", 'T', kCtrl, kMod, kRuleShortcut},
 	{"ping_location", kPageMod, "Ping location", "marks the point under the cursor for your allies", 0, 0, kMod, kRuleShortcut},
 	{"ping_attack", kPageMod, "Ping: attack here", "the point under the cursor, with the swords", 0, 0, kMod, kRuleShortcut},
-	{"ping_danger", kPageMod, "Ping: danger", "the point under the cursor, with the red flag", 0, 0, kMod, kRuleShortcut},
+	{"ping_danger", kPageMod, "Ping: defend here", "the point under the cursor, with the red flag", 0, 0, kMod, kRuleShortcut},
 	{"ping_regroup", kPageMod, "Ping: regroup", "the point under the cursor, with the horn", 0, 0, kMod, kRuleShortcut},
 	{"ally_colors", kPageMod, "Ally and enemy colors", "each side in its own colour, only on your screen", 'G', kAlt, kMod, kRuleShortcut},
 	{"performance_capture", kPageMod, "Record frame times", "for a bug report: a file in the logs folder", 'P', kCtrl | kShift, kMod, kRuleShortcut},

@@ -79,6 +79,9 @@ bool ChatPing(int mouseX, int mouseY, bool haveMouse, const char *how, int type,
 bool ChatPointOnMap(int x, int y, int *area, const char *&why);
 // Whether the native battlefield, rather than a game window above it, receives input at this pixel.
 bool GameMapWindowAt(int x, int y);
+// What a computer player answers to an order (AllyReply), as a line of theirs in the chat of the side of player `to`. Players from 0.
+// Called by the scripts on every computer: it only shows.
+void ChatAllyReply(int player, int to, int reply, int number);
 // A line in the chat for the local player only.
 void ChatAddLocal(const std::string &text);
 void ChatAddLocalEntry(ChatEntry e);

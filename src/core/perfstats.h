@@ -21,6 +21,8 @@ constexpr int kMedianFrames = 64;
 constexpr int kWarmupFrames = 12;
 // Copies of the game's image closer together than this are parts of one frame (the game can send its image in several pieces).
 constexpr double kCoalesceMs = 1.5;
+// A scene this long after the last frame is one more (FrameTracker::SceneCounts); they come some 17 ms apart.
+constexpr double kSceneMs = 12;
 // A gap this long is not a frame: the game was minimised, loading or held by a dialog.
 constexpr float kSuspendMs = 5000.0f;
 // Out of a match the game only draws when something changes, so a slow frame there is an idle screen and never a hitch. It is drawing
@@ -54,6 +56,9 @@ public:
 	// An image of the game arrived at `nowMs`. `continuous` says that the game is expected to draw all the time (a running match):
 	// then a slow frame is always a hitch, never an idle screen. False when the image belongs to the frame before (kCoalesceMs).
 	bool AddFrame(double nowMs, bool continuous);
+	// Whether a scene of the world that the mod took to draw at `nowMs` counts as a frame: at the normal speed the game sends an image a
+	// turn, ten a second, while the world goes on moving on the screen between them. Not when the game's own images come as often.
+	bool SceneCounts(double nowMs) const;
 	ScreenState State(double nowMs, bool continuous) const;
 	float MedianMs() const;
 	float HitchThresholdMs() const;
