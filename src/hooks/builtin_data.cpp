@@ -12,6 +12,10 @@ const BuiltinText kPatches[] = {
 		"@replace while(!bHorseshoe || olDruids.count<nDruids || nIncPop<2)\n"
 		"\twhile(!bHorseshoe || nIncPop<2)\n",
 		"38e2dcceb033e98753faf75358e8bf67b35f46f81532b0c292deefdf1b837c3a"},
+	{"data/ai/ts_iberiantactic2.vs",
+		"@replace-fragment while (set.food>1000)\n"
+		"if (set.food>1000)\n",
+		"d318a5f6cc5bf916658bb4dd4b6d0883362844436c854e16ce96b303ed5bc97f"},
 	{"data/ai helpers/i1 guard area.vs",
 		"@before int Attacker, retreat_timeout;\n"
 		"ObjList modGladiators;\n"
