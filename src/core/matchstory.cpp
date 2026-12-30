@@ -9,7 +9,8 @@ namespace {
 // The projected space has this many of every 256 world units down the map.
 const int kFlat = 181;
 const char kMagic[4] = {'I', 'M', 'S', 'T'};
-const uint32_t kVersion = 1;
+// Version 2 has the class of each hero; the first one is still read.
+const uint32_t kVersion = 2;
 // The size of what is written and the magic close it.
 const size_t kTailEnd = 8;
 // More deaths than any match has: past it the file is damaged.
@@ -152,7 +153,7 @@ void MatchStory::Kill(const StoryKill &kill)
 		if (heroes_.size() >= kStoryMostHeroes) {
 			heroes_.erase(std::min_element(heroes_.begin(), heroes_.end(), [](const StoryHero &a, const StoryHero &b) { return a.kills < b.kills; }));
 		}
-		heroes_.push_back({kill.heroKey, name, kill.killer, 0, 0});
+		heroes_.push_back({kill.heroKey, name, kill.killer, 0, 0, StoryClassId(kill.heroClass) ? kill.heroClass : std::string()});
 		hero = &heroes_.back();
 	}
 	hero->kills++;
@@ -191,11 +192,33 @@ const StoryBattle *MatchStory::BiggestBattle() const
 	return best;
 }
 
+bool StoryClassId(const std::string &id)
+{
+	const auto plain = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; };
+	return !id.empty() && id.size() <= kStoryMostName && std::all_of(id.begin(), id.end(), plain);
+}
+
+namespace {
+bool Better(const StoryHero &h, const StoryHero *best)
+{
+	return h.kills && (!best || h.kills > best->kills || (h.kills == best->kills && h.level > best->level));
+}
+}
+
 const StoryHero *MatchStory::BestHero() const
 {
 	const StoryHero *best = nullptr;
 	for (const StoryHero &h : heroes_) {
-		if (h.kills && (!best || h.kills > best->kills || (h.kills == best->kills && h.level > best->level))) best = &h;
+		if (Better(h, best)) best = &h;
+	}
+	return best;
+}
+
+const StoryHero *MatchStory::BestHeroOf(int player) const
+{
+	const StoryHero *best = nullptr;
+	for (const StoryHero &h : heroes_) {
+		if (h.owner == player && Better(h, best)) best = &h;
 	}
 	return best;
 }
@@ -249,6 +272,8 @@ std::string StoryEncode(const MatchStory &story)
 		PutU32(out, h.kills);
 		PutU32(out, static_cast<uint32_t>(h.name.size()));
 		out += h.name;
+		PutU32(out, static_cast<uint32_t>(h.cls.size()));
+		out += h.cls;
 	}
 	PutU32(out, static_cast<uint32_t>(out.size()));
 	out.append(kMagic, sizeof(kMagic));
@@ -263,7 +288,7 @@ bool StoryDecode(const std::string &data, MatchStory &story)
 	if (!tail.U32(size) || size > data.size() - kTailEnd) return false;
 	Reader r{data, data.size() - kTailEnd - size, data.size() - kTailEnd};
 	MatchStory read;
-	if (!r.U32(version) || version != kVersion || !r.U32(read.fromMs_)) return false;
+	if (!r.U32(version) || version < 1 || version > kVersion || !r.U32(read.fromMs_)) return false;
 	if (!r.Count(count, kStoryMostPlaces)) return false;
 	for (uint32_t i = 0; i < count; i++) {
 		StoryPlace p;
@@ -299,6 +324,7 @@ bool StoryDecode(const std::string &data, MatchStory &story)
 	for (uint32_t i = 0; i < count; i++) {
 		StoryHero h;
 		if (!r.U32(h.key) || !r.Int(h.owner) || !IsPlayer(h.owner) || !r.Int(h.level) || !r.U32(h.kills) || !r.Text(h.name, kStoryMostName)) return false;
+		if (version >= 2 && (!r.Text(h.cls, kStoryMostName) || (!h.cls.empty() && !StoryClassId(h.cls)))) return false;
 		read.heroes_.push_back(h);
 	}
 	if (r.at != r.end) return false;

@@ -158,6 +158,57 @@ static void BestHeroTies()
 	CHECK(h && h->name == "A");
 }
 
+static void BestHeroOf()
+{
+	MatchStory s;
+	s.Kill(ByHero(1, 1, "A", 0, 4));
+	s.Kill(ByHero(2, 2, "B", 1, 6));
+	s.Kill(ByHero(3, 2, "B", 1, 6));
+	s.Kill(ByHero(4, 3, "C", 0, 9));
+	CHECK(s.BestHeroOf(0) && s.BestHeroOf(0)->name == "C");
+	CHECK(s.BestHeroOf(1) && s.BestHeroOf(1)->name == "B");
+	CHECK(!s.BestHeroOf(2));
+	CHECK(!s.BestHeroOf(-1));
+}
+
+static void ClassIds()
+{
+	for (const char *good : {"BHero1a", "Hero", "MHERO_2c", "7"}) CHECK(StoryClassId(good));
+	CHECK(StoryClassId(std::string(kStoryMostName, 'a')));
+	CHECK(!StoryClassId(std::string(kStoryMostName + 1, 'a')));
+	for (const char *bad : {"", "..", "..\\x", "a/b", "a\\b", "c:x", "a.b", "a b", "h\xC3\xA9roe", "%s"}) CHECK(!StoryClassId(bad));
+	CHECK(!StoryClassId(std::string("a\0b", 3)));
+	MatchStory s;
+	StoryKill k = ByHero(1, 1, "A", 0, 4);
+	k.heroClass = "..\\..\\x";
+	s.Kill(k);
+	CHECK(s.BestHero() && s.BestHero()->cls.empty());
+	// One that was written as it should not does not come in either.
+	k.heroClass = "BHero1a";
+	MatchStory good, read;
+	good.Kill(k);
+	std::string bytes = StoryEncode(good);
+	CHECK(StoryDecode(bytes, read) && read.BestHero()->cls == "BHero1a");
+	const size_t at = bytes.find("BHero1a");
+	CHECK(at != std::string::npos);
+	if (at == std::string::npos) return;
+	bytes.replace(at, 3, "../");
+	CHECK(!StoryDecode(bytes, read) || read.BestHero()->cls.empty());
+}
+
+// The story as the first version of the map wrote it, without the classes of the heroes.
+static void ReadsTheFirstVersion()
+{
+	const unsigned char old[] = {1, 0, 0, 0, 0xf4, 1, 0, 0, 1, 0, 0, 0, 100, 0, 0, 0, 200, 0, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0, 0xf4, 1, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 1, 0, 0, 0, 12, 0, 0, 0, 33, 0, 0, 0, 3, 0, 0, 0, 'A', 'n', 'a', 67, 0, 0, 0, 'I', 'M', 'S', 'T'};
+	MatchStory s;
+	CHECK(StoryDecode(std::string(reinterpret_cast<const char *>(old), sizeof(old)), s));
+	CHECK_EQ(s.FromMs(), 500u);
+	CHECK_EQ(s.OwnerAt(0, 500), 2);
+	const StoryHero *h = s.BestHero();
+	CHECK(h && h->name == "Ana" && h->kills == 33 && h->level == 12 && h->owner == 1 && h->cls.empty());
+}
+
 static MatchStory Sample()
 {
 	MatchStory s;
@@ -166,7 +217,9 @@ static MatchStory Sample()
 	s.SeePlace(500, 300, 250, 3, -1);
 	s.SeePlace(9000, 300, 250, 3, 1);
 	Deaths(s, 12, 1000, 40, -50);
-	s.Kill(ByHero(20000, 9, "\xC3\x89owyn", 1, 12));
+	StoryKill hero = ByHero(20000, 9, "\xC3\x89owyn", 1, 12);
+	hero.heroClass = "BHero1a";
+	s.Kill(hero);
 	return s;
 }
 
@@ -201,7 +254,7 @@ static void StoryBytes()
 			if (!StoryDecode(bad, d)) continue;
 			for (const StoryPlace &p : d.Places()) CHECK(p.owner >= -1 && p.owner < kStoryPlayers);
 			for (const StoryCapture &c : d.Captures()) CHECK(c.place >= 0 && c.place < static_cast<int>(d.Places().size()) && c.owner >= -1 && c.owner < kStoryPlayers);
-			for (const StoryHero &h : d.Heroes()) CHECK(h.owner >= 0 && h.owner < kStoryPlayers && h.name.size() <= kStoryMostName);
+			for (const StoryHero &h : d.Heroes()) CHECK(h.owner >= 0 && h.owner < kStoryPlayers && h.name.size() <= kStoryMostName && (h.cls.empty() || StoryClassId(h.cls)));
 			for (const StoryBattle &b : d.Battles()) CHECK(b.deaths > 0 && b.fromMs <= b.toMs);
 			d.SeePlace(4000000000u, 300, 250, 3, 4);
 			Deaths(d, 3, 4000000000u, 0, 0);
@@ -307,6 +360,9 @@ int main()
 	BiggestBattle();
 	HeroCredit();
 	BestHeroTies();
+	BestHeroOf();
+	ClassIds();
+	ReadsTheFirstVersion();
 	StoryBytes();
 	StatsReadWithAStoryBehind();
 	StoryTrim();

@@ -47,6 +47,8 @@ struct StoryHero {
 	std::string name;
 	int owner = -1, level = 0;
 	uint32_t kills = 0;
+	// The id of its class, for its portrait; empty when it is not known.
+	std::string cls;
 };
 
 struct StoryKill {
@@ -58,7 +60,11 @@ struct StoryKill {
 	uint32_t heroKey = 0;
 	std::string heroName;
 	int heroLevel = 0;
+	std::string heroClass;
 };
+
+// Whether it can be the id of a class: a file is opened by it, and it may come from another computer.
+bool StoryClassId(const std::string &id);
 
 class MatchStory {
 public:
@@ -84,6 +90,8 @@ public:
 	const StoryBattle *BiggestBattle() const;
 	// The one whose army killed the most, then the one of the highest level, then the first; null when none killed.
 	const StoryHero *BestHero() const;
+	// The same among a player's own.
+	const StoryHero *BestHeroOf(int player) const;
 	// Drops what comes after a time.
 	void TrimAfter(uint32_t ms);
 
