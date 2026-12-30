@@ -120,6 +120,7 @@ void MpUiGameThreadTick()
 			LogI("lobby", g_s.roomAway ? "out of the room, in the main menu" : "back from the main menu");
 		}
 		const bool changingHost = StepHostRoom(g_s, active);
+		if (changingHost) HandOffRoomMemory(g_s);
 		// What needs the room on screen brings the player back to it: its countdown, the host asking for Ready, a new host, a game to come
 		// back to.
 		if (RoomAway(g_s) && (changingHost || g_s.classicPending || g_s.autoHost || g_flow.hostPending || GameRoomCountdownLeftMs() > 0 ||
@@ -135,6 +136,7 @@ void MpUiGameThreadTick()
 			if (!g_s.gameWasActive) {
 				LogI("lobby", "game room ready");
 				g_s.setups = ReadRoomSetups();
+				OpenRoomMemory(g_s);
 				g_s.setupApply = SetupApply();
 				g_s.setupDialog = 0;
 				g_s.createSave = -1;
@@ -237,8 +239,10 @@ void MpUiGameThreadTick()
 					seats--;
 				}
 				LogI("room", "the room was created for %d players: the other open slots are closed", g_s.roomLimit);
+				g_s.memoryOpenLimit = g_s.roomLimit;
 				g_s.roomLimit = 0;
 			}
+			StepRoomMemory(g_s, snap);
 			TeamColorsStep(g_s, snap);
 			CustomColorsStep(g_s, snap);
 			NicksStep(g_s, snap);
@@ -405,6 +409,7 @@ void MpUiGameThreadTick()
 		}
 		else if (!changingHost && g_s.gameWasActive) {
 			g_s.gameWasActive = false;
+			CloseRoomMemory(g_s);
 			g_s.setupApply.on = false;
 			if (g_s.focus == kSetupNameField) g_s.focus = kNoField;
 			g_s.setupDialog = 0;

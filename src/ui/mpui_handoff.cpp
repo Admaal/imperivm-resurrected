@@ -160,7 +160,7 @@ bool CanTransferHost(const State &st)
 {
 	const GameRoomSnapshot &g = st.game;
 	if (!st.room.id || !st.room.owner || !g.active || !g.host || !g.online || g.busy || g.picker || g.optionsLocked ||
-		LocalReady(g) || st.inOnlineGame || st.setupApply.on || !st.room.transfer.key.empty() || st.room.members.size() < 2 ||
+		LocalReady(g) || st.inOnlineGame || st.setupApply.on || st.memoryApplying || !st.room.transfer.key.empty() || st.room.members.size() < 2 ||
 		!st.room.restarting.empty() || !st.room.info.saveName.empty() || !st.hostSave.name.empty() || !st.room.info.leagueTag.empty()) return false;
 	for (const OnlineMember &m : st.room.members) {
 		if (!m.me && !Present(st, m)) return false;

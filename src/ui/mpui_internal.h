@@ -320,6 +320,8 @@ struct RoomSetup {
 // A setup being put in the room (StepRoomSetup).
 struct SetupApply {
 	bool on = false;
+	// Of the map's memory (StepRoomMemory), not loaded by the player.
+	bool memory = false;
 	RoomSetup setup;
 	bool mapDone = false;
 	int mapTries = 0, pick = -1, tries = 0;
@@ -359,6 +361,10 @@ struct State {
 	int setupDeleteAsk = -1;
 	std::string setupInput;
 	SetupApply setupApply;
+	// What the map had is being put back (StepRoomMemory): the game waits.
+	bool memoryApplying = false;
+	// The seats for people the room was created with, until a map's memory is put back.
+	int memoryOpenLimit = 0;
 	std::vector<uint64_t> hostCandidates;
 	bool changingHost = false, reconnectingHost = false;
 	// The speed slider, while dragged and for a moment after it is let go (until the room has the new speed): its hit and its value.
@@ -1030,7 +1036,14 @@ void DeleteRoomSetup(State &st, const std::string &name);
 void StartRoomSetup(State &st, const RoomSetup &s);
 void StepRoomSetup(State &st, const GameRoomSnapshot &g);
 std::string EncodeHostSetup(const State &st);
+std::string EncodeRoomSetup(const GameRoomSnapshot &g, const std::string &name);
 bool DecodeHostSetup(const std::string &text, RoomSetup &setup);
+// The map's memory (game/roommemory.h): read when the room opens, stepped while the player hosts it, and closed with it, when a last
+// change is saved. A room that changes host brings its own setup, which is kept.
+void OpenRoomMemory(State &st);
+void StepRoomMemory(State &st, const GameRoomSnapshot &g);
+void CloseRoomMemory(State &st);
+void HandOffRoomMemory(State &st);
 bool CanTransferHost(const State &st);
 bool StepHostRoom(State &st, bool active);
 bool HostRoomReconnecting(const State &st);

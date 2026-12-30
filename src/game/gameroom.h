@@ -104,6 +104,8 @@ struct GameRoomSnapshot {
 	int normalSpeed = 1400;
 	// GameRoomLockOptions holds the room.
 	bool optionsLocked = false;
+	// A ranked or cup room (GameRoomKeepPlayerPrefs): what it has is not the player's choice.
+	bool prefsKept = false;
 };
 
 void GameRoomInstall(bool knownExe);

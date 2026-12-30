@@ -860,6 +860,7 @@ void TakeSnapshot()
 			s.gameSpeed = ro ? *reinterpret_cast<const int *>(ro + kOptGameSpeed) : -1;
 			s.normalSpeed = NormalSpeed();
 			s.optionsLocked = g_lockOn;
+			s.prefsKept = g_prefsKept || g_keepAsked;
 			s.randomMap = ro ? *reinterpret_cast<const int *>(ro + 0x18) != 0 : *reinterpret_cast<int *>(static_cast<char *>(g_dlg) + 0x9c) != 0;
 			if (ro) s.mode.assign(ro + 0x60, strnlen(ro + 0x60, 0x20));
 			if (const GameMode *mode = GameModeFor(s.mode.c_str())) {

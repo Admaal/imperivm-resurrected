@@ -86,6 +86,7 @@ OptionGetter HostOptionGetter(const GameRoomSnapshot &g)
 
 StartBlock StartBlocker(const State &st, const GameRoomSnapshot &g)
 {
+	if (g.active && g.host && st.memoryApplying) return {Tr("Preparing the room..."), Tr("The room is being left as you had it on this map.")};
 	if (!g.active || !g.host || !g.online) return {};
 	if (StartBlock ranked = RankedStartBlocker(st, g); !ranked.label.empty() || !ranked.toast.empty()) return ranked;
 	auto inRoom = [&](const std::string &name) {
