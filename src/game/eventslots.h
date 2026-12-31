@@ -28,3 +28,21 @@ inline bool IsGameStartScript(const std::string &name)
 	if (name == own) return true;
 	return name.compare(0, 5, "mods/") == 0 && name.size() > 5 + file.size() && name.compare(name.size() - file.size(), file.size(), file) == 0;
 }
+
+// While one lives, a script is being read: the search it begins with answers as the game's, or each would start the other without end.
+struct ReadingScript {
+	ReadingScript() { depth++; }
+	~ReadingScript() { depth--; }
+	ReadingScript(const ReadingScript &) = delete;
+	ReadingScript &operator=(const ReadingScript &) = delete;
+	static inline int depth = 0;
+};
+
+// The search of a script, with the ones of OnGameStart read when they are missing. The game's own reading of a file begins with this same search.
+template <class Find, class Read> void *FindGameStartScript(const char *name, Find find, Read read)
+{
+	void *script = find(name);
+	if (script || !name || ReadingScript::depth || !IsGameStartScript(name)) return script;
+	ReadingScript reading;
+	return read(name) ? find(name) : nullptr;
+}

@@ -32,10 +32,63 @@ static void OnlyTheEventsScriptsAreReadWhenAsked()
 	CHECK(!IsGameStartScript(""));
 }
 
+namespace {
+// The game: its search goes through ours, and reading a file searches for it first.
+struct FakeGame {
+	bool stored = false, readable = true;
+	int reads = 0, dummy = 0;
+	void *Search(const char *name)
+	{
+		return FindGameStartScript(name, [this](const char *) { return stored ? static_cast<void *>(&dummy) : nullptr; }, [this](const char *n) { return Read(n); });
+	}
+	bool Read(const char *name)
+	{
+		if (++reads > 5) return false;
+		if (Search(name)) return true;
+		stored = readable;
+		return readable;
+	}
+};
+const char kPersia[] = "mods/persia/events/OnGameStart.vs";
+}
+
+static void AMissingScriptIsReadOnce()
+{
+	FakeGame game;
+	CHECK(game.Search(kPersia) != nullptr);
+	CHECK_EQ(game.reads, 1);
+	CHECK(game.Search(kPersia) != nullptr);
+	CHECK_EQ(game.reads, 1);
+}
+
+static void OneThatCannotBeReadIsNotTriedForever()
+{
+	FakeGame game;
+	game.readable = false;
+	CHECK(game.Search(kPersia) == nullptr);
+	CHECK_EQ(game.reads, 1);
+	CHECK(game.Search(kPersia) == nullptr);
+	CHECK_EQ(game.reads, 2);
+}
+
+static void TheStartOfAMatchReadsItOnce()
+{
+	FakeGame game;
+	{
+		ReadingScript reading;
+		CHECK(game.Read(kPersia));
+	}
+	CHECK_EQ(game.reads, 1);
+	CHECK(game.Search(kPersia) != nullptr);
+}
+
 int main()
 {
 	OnlyTheSlotsOfTheObjectAreSaved();
 	TheMapGetsRoomForTheEvent();
 	OnlyTheEventsScriptsAreReadWhenAsked();
+	AMissingScriptIsReadOnce();
+	OneThatCannotBeReadIsNotTriedForever();
+	TheStartOfAMatchReadsItOnce();
 	return test::Summary("eventslots");
 }

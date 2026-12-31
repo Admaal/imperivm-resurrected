@@ -73,6 +73,7 @@ void RunEvent(void *host, const Event &e)
 	if (scripts.empty()) return;
 	int &slots = At<int>(host, kScriptSlots);
 	slots = ScriptSlotsFor(slots, e.slot);
+	ReadingScript reading;
 	void *lib = *reinterpret_cast<void **>(addr::kScriptLibrary);
 	for (const auto &s : scripts) {
 		const char *err = lib ? reinterpret_cast<LoadScriptFile_t>(addr::kLoadScriptFile)(lib, nullptr, s.first.c_str(), s.first.c_str(), e.sig, 0) : "no script library";
@@ -252,15 +253,14 @@ void __fastcall HookStartVictory(void *map)
 
 void *__fastcall HookFindScript(void *lib, void *edx, const char *name)
 {
-	void *script = g_origFindScript(lib, edx, name);
-	if (script || !name || !IsGameStartScript(name)) return script;
-	const char *err = reinterpret_cast<LoadScriptFile_t>(addr::kLoadScriptFile)(lib, nullptr, name, name, kOnGameStart.sig, 0);
-	if (err) {
-		LogE("event", "%s of the loaded game does not compile or cannot be read: %s", name, err);
-		return nullptr;
-	}
-	LogI("event", "%s read for the loaded game", name);
-	return g_origFindScript(lib, edx, name);
+	const auto find = [&](const char *script) { return g_origFindScript(lib, edx, script); };
+	const auto read = [&](const char *script) {
+		const char *err = reinterpret_cast<LoadScriptFile_t>(addr::kLoadScriptFile)(lib, nullptr, script, script, kOnGameStart.sig, 0);
+		if (err) LogE("event", "%s of the loaded game does not compile or cannot be read: %s", script, err);
+		else LogI("event", "%s read for the loaded game", script);
+		return !err;
+	};
+	return FindGameStartScript(name, find, read);
 }
 
 // A save of an older build has these scripts as an address (game/eventslots.h): without them the match can go on.
