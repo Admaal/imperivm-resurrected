@@ -137,6 +137,28 @@ int MapSideFor(bool random, int side, unsigned rules)
 	return random && side == kLargeMapSide && (rules & kRuleMidMap) ? kMidMapSide : side;
 }
 
+void StretchGrid(const float *grid, int from, float *out, int to)
+{
+	struct Place {
+		int before = 0, after = 0;
+		float part = 0;
+	};
+	std::vector<Place> places(static_cast<size_t>(to));
+	for (int i = 0; i < to; i++) {
+		// The middle of the point, in halves of 1 / to of the other grid: whole numbers, the same on every computer.
+		const int at = (std::max)(0, (2 * i + 1) * from - to), whole = at / (2 * to);
+		Place &p = places[static_cast<size_t>(i)];
+		p.before = (std::min)(whole, from - 1);
+		p.after = (std::min)(whole + 1, from - 1);
+		p.part = static_cast<float>(at % (2 * to)) / static_cast<float>(2 * to);
+	}
+	const auto mix = [](float a, float b, float part) { return a + (b - a) * part; };
+	for (const Place &y : places) {
+		const float *up = grid + static_cast<size_t>(y.before) * from, *down = grid + static_cast<size_t>(y.after) * from;
+		for (const Place &x : places) *out++ = mix(mix(up[x.before], up[x.after], x.part), mix(down[x.before], down[x.after], x.part), y.part);
+	}
+}
+
 int AddMidMapBlock(std::string &xml)
 {
 	const std::string plain = WithoutComments(xml);

@@ -270,6 +270,9 @@ inline constexpr uintptr_t kTeamStatusPrevMode = 0x005cbb90;
 inline constexpr uintptr_t kTeamStatusNextMode = 0x005cbbe0;
 // Both scoreboards shown or hidden as they were chosen, and placed again.
 inline constexpr uintptr_t kRefreshTeamStatus = 0x005cbc60;
+// Takes the drawn shape of a random map (__thiscall shape: grid; an error's text or null) to the map's grid, after its points (strongholds
+// and others). Only for a grid of 256, 512 or 1024 a side; the error kErrorBadParams for any other. Offsets in game/midmapshape.cpp.
+inline constexpr uintptr_t kShapeToGrid = 0x005ce580;
 inline constexpr uintptr_t kGetLevelFromExp = 0x005d28c0;
 inline constexpr uintptr_t kDrainLockTime = 0x005d2981;
 inline constexpr uintptr_t kSentryFlagsByte = 0x005d332b;

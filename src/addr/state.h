@@ -20,6 +20,8 @@ inline constexpr uintptr_t kCmdContextText2 = 0x008210e4;
 inline constexpr uintptr_t kCmdContextText3 = 0x00821100;
 inline constexpr uintptr_t kExpFromArmyDivider = 0x00821298;
 inline constexpr uintptr_t kMinPopulation = 0x00824ae8;
+// The game's error text "BADPARAMS".
+inline constexpr uintptr_t kErrorBadParams = 0x00826bec;
 // What LoadReplayFile returns for a file it cannot read (a const char *): the game says so and goes back to where it was.
 inline constexpr uintptr_t kErrInvalidFormat = 0x00826bf8;
 inline constexpr uintptr_t kSaveName = 0x00830254;

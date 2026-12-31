@@ -112,6 +112,44 @@ static void BlockNeedsBoth()
 	}
 }
 
+// Every point of the map's grid gets its height from the drawing, and only those points.
+static void ShapeFillsTheGrid()
+{
+	const float kUnset = -5.0f;
+	std::vector<float> flat(kShapeSide * kShapeSide, 1.0f), out(kMidMapGrid * kMidMapGrid + 2, kUnset);
+	StretchGrid(flat.data(), kShapeSide, out.data() + 1, kMidMapGrid);
+	CHECK(out.front() == kUnset && out.back() == kUnset);
+	int wrong = 0;
+	for (size_t i = 1; i + 1 < out.size(); i++) wrong += out[i] != 1.0f;
+	CHECK_EQ(wrong, 0);
+}
+
+static void ShapeKeepsItsPlace()
+{
+	// Land on the right half and the upper quarter.
+	std::vector<float> shape(kShapeSide * kShapeSide), out(kMidMapGrid * kMidMapGrid);
+	for (int y = 0; y < kShapeSide; y++)
+		for (int x = 0; x < kShapeSide; x++) shape[y * kShapeSide + x] = x >= kShapeSide / 2 || y < kShapeSide / 4 ? 1.0f : 0.0f;
+	StretchGrid(shape.data(), kShapeSide, out.data(), kMidMapGrid);
+	int wrong = 0, outside = 0;
+	for (int y = 0; y < kMidMapGrid; y++) {
+		for (int x = 0; x < kMidMapGrid; x++) {
+			const float v = out[y * kMidMapGrid + x];
+			outside += !(v >= 0.0f && v <= 1.0f);
+			// The points beside the coast may be in between.
+			if (abs(x - kMidMapGrid / 2) < 2 || abs(y - kMidMapGrid / 4) < 2) continue;
+			wrong += v != (x >= kMidMapGrid / 2 || y < kMidMapGrid / 4 ? 1.0f : 0.0f);
+		}
+	}
+	CHECK_EQ(wrong, 0);
+	CHECK_EQ(outside, 0);
+	const float ramp[] = {0.0f, 1.0f, 0.0f, 1.0f};
+	float four[16];
+	StretchGrid(ramp, 2, four, 4);
+	const float row[] = {0.0f, 0.25f, 0.75f, 1.0f};
+	for (int i = 0; i < 16; i++) CHECK(four[i] == row[i % 4]);
+}
+
 static void BitIsFree()
 {
 	const unsigned mods = ((1u << kModOptionBits) - 1) * kModOptionFirstBit, game = 0x3ff;
@@ -135,6 +173,8 @@ int main()
 	KeepsModObjects();
 	BlockOnce();
 	BlockNeedsBoth();
+	ShapeFillsTheGrid();
+	ShapeKeepsItsPlace();
 	BitIsFree();
 	PresetsLeaveIt();
 	return test::Summary("midmap");
