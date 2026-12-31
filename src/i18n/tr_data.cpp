@@ -4764,5 +4764,6 @@ extern const TrRow kTrRows[] = {
 	{"%s kills", "%s bajas", "%s uccisioni"},
 	{"The room is being left as you had it on this map.", "Se está dejando la sala como la tenías en este mapa.", "La stanza viene riportata a come l'avevi lasciata su questa mappa."},
 	{"Board", "Tabla", "Tabella"},
+	{"Your hero can now lead up to %s warriors.", "Tu héroe ya puede llevar hasta %s guerreros.", "Il tuo eroe può ora guidare fino a %s guerrieri."},
 };
 extern const int kTrCount = sizeof(kTrRows) / sizeof(kTrRows[0]);

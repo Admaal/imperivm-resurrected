@@ -4756,5 +4756,6 @@
 {"en":"Nothing worth telling happened.","es":"No pasó nada digno de contar.","it":"Non è successo niente di notevole."},
 {"en":"%s kills","es":"%s bajas","it":"%s uccisioni"},
 {"en":"The room is being left as you had it on this map.","es":"Se está dejando la sala como la tenías en este mapa.","it":"La stanza viene riportata a come l'avevi lasciata su questa mappa."},
-{"en":"Board","es":"Tabla","it":"Tabella"}
+{"en":"Board","es":"Tabla","it":"Tabella"},
+{"en":"Your hero can now lead up to %s warriors.","es":"Tu héroe ya puede llevar hasta %s guerreros.","it":"Il tuo eroe può ora guidare fino a %s guerrieri."}
 ]

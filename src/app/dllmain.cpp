@@ -80,6 +80,7 @@
 #include "net/spectator.h"
 #include "game/mapfog.h"
 #include "game/povfog.h"
+#include "game/heroarmy.h"
 #include "game/herokeys.h"
 #include "game/quickicons.h"
 #include "game/zoomoutlines.h"
@@ -256,6 +257,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 		InstallScriptEvents(knownExe);
 		InstallAdventureResult(knownExe);
 		InstallI1Engine(knownExe);
+		InstallHeroArmy(knownExe);
 		InstallCampaignCommands(knownExe);
 		InstallCampaignClasses(knownExe);
 		InstallCampaignAi(knownExe);
