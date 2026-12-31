@@ -67,6 +67,8 @@ inline constexpr uintptr_t kScriptStringRelease = 0x00695e70;
 inline constexpr uintptr_t kRegisterFunctionBySig = 0x00699d20;
 inline constexpr uintptr_t kRegisterIntConstant = 0x0069c3a0;
 inline constexpr uintptr_t kScriptEngineInit = 0x0069c5e0;
+// The script library's lookup by name (__thiscall library, name): the script's entry, or null when no script of that name was read.
+inline constexpr uintptr_t kFindScript = 0x006a0270;
 inline constexpr uintptr_t kRunScriptByName = 0x006a0360;
 inline constexpr uintptr_t kStartScriptByName = 0x006a07e0;
 inline constexpr uintptr_t kLoadScriptFile = 0x006a2110;
