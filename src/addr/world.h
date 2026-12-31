@@ -477,6 +477,10 @@ inline constexpr uintptr_t kDrawVisibleObjHealthBar = 0x0062ac80;
 inline constexpr uintptr_t kVisibleObjDraw = 0x0062b5b0;
 // CVXVisibleMgr::DrawHealthBars: thiscall(mgr, dc), from CVXHealthBars::Draw.
 inline constexpr uintptr_t kVisibleMgrDrawHealthBars = 0x0062b960;
+// Where the noise of the random maps finds the row of a point in its grid, as the row shifted by the side's logarithm:
+// in each octave and in the finest one. Offsets in game/midmapshape.cpp.
+inline constexpr uintptr_t kNoiseRowSite = 0x00653d1d;
+inline constexpr uintptr_t kNoiseFinestRowSite = 0x00653f83;
 // CUIControl::ContainsPoint (__thiscall, short point[2]): the point in the control's rect, and the control enabled. The window under the
 // mouse is found with it (CWindow::FindChildAtPoint 006320f0).
 inline constexpr uintptr_t kUIControlContainsPoint = 0x006628c0;
