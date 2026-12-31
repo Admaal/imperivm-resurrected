@@ -422,7 +422,7 @@ void MpUiGameThreadTick()
 					}
 				}
 				SteamPublishOptions(opts);
-				SteamPublishRules(snap.randomMap ? snap.rules : snap.rules & ~kSeasonBits);
+				SteamPublishRules(snap.randomMap ? snap.rules : snap.rules & ~(kSeasonBits | kRuleMidMap));
 				SteamPublishTeamColors(g_s.teamColors);
 				{
 					std::string slotsText;

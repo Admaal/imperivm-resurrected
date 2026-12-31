@@ -272,6 +272,9 @@ inline constexpr uintptr_t kTeamStatusPrevMode = 0x005cbb90;
 inline constexpr uintptr_t kTeamStatusNextMode = 0x005cbbe0;
 // Both scoreboards shown or hidden as they were chosen, and placed again.
 inline constexpr uintptr_t kRefreshTeamStatus = 0x005cbc60;
+// Takes the drawn shape of a random map (__thiscall shape: grid; an error's text or null) to the map's grid, after its points (strongholds
+// and others). Only for a grid of 256, 512 or 1024 a side; the error kErrorBadParams for any other. Offsets in game/midmapshape.cpp.
+inline constexpr uintptr_t kShapeToGrid = 0x005ce580;
 inline constexpr uintptr_t kGetLevelFromExp = 0x005d28c0;
 inline constexpr uintptr_t kDrainLockTime = 0x005d2981;
 inline constexpr uintptr_t kSentryFlagsByte = 0x005d332b;
@@ -430,6 +433,8 @@ inline constexpr uintptr_t kComputePalette = 0x00619fe0;
 inline constexpr uintptr_t kPaletteShaderCacheClear = 0x0061ae00;
 // CSelectionImages::GetImageForSize (__thiscall, radius, 0): the sheet of the selection ring for that radius.
 inline constexpr uintptr_t kSelectionImageForSize = 0x0061b2e0;
+// CVXZoomMapOutlineIcon's picture: the setne dl of "width - 1 == 7FFFh ? 32 : 0", the N of outlines/zoomN for a side that is not 8192 or 16384.
+inline constexpr uintptr_t kOutlineZoomSite = 0x0061d056;
 inline constexpr uintptr_t kMiniMapEntityBitmap = 0x0061db20;
 // CVXTerrain::DrawCache: thiscall(terrain, dc), blits the terrain's cache first in RenderToDC.
 inline constexpr uintptr_t kTerrainDrawCache = 0x0061e1d0;
@@ -474,6 +479,10 @@ inline constexpr uintptr_t kDrawVisibleObjHealthBar = 0x0062ac80;
 inline constexpr uintptr_t kVisibleObjDraw = 0x0062b5b0;
 // CVXVisibleMgr::DrawHealthBars: thiscall(mgr, dc), from CVXHealthBars::Draw.
 inline constexpr uintptr_t kVisibleMgrDrawHealthBars = 0x0062b960;
+// Where the noise of the random maps finds the row of a point in its grid, as the row shifted by the side's logarithm:
+// in each octave and in the finest one. Offsets in game/midmapshape.cpp.
+inline constexpr uintptr_t kNoiseRowSite = 0x00653d1d;
+inline constexpr uintptr_t kNoiseFinestRowSite = 0x00653f83;
 // CUIControl::ContainsPoint (__thiscall, short point[2]): the point in the control's rect, and the control enabled. The window under the
 // mouse is found with it (CWindow::FindChildAtPoint 006320f0).
 inline constexpr uintptr_t kUIControlContainsPoint = 0x006628c0;

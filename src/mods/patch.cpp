@@ -6,6 +6,7 @@
 #include "mods/patch.h"
 #include "hooks/builtinfixes.h"
 #include "core/log.h"
+#include "core/midmap.h"
 #include "core/sha256.h"
 #include "mods/mods.h"
 #include "mods/patchxml.h"
@@ -155,6 +156,8 @@ void PatchRebuild()
 	unsigned files = 0;
 	for (const auto &kv : found) files += static_cast<unsigned>(kv.second.size());
 	const size_t targets = found.size();
+	// With no patch too: PatchApply adds to it the objects of the reduced large map.
+	found[kPlaceObjectsPath];
 	{
 		std::lock_guard<std::mutex> lock(g_lock);
 		g_patches.swap(found);
@@ -234,6 +237,13 @@ bool PatchApply(const std::string &rel, std::string &data)
 		}
 	}
 	if (xml && changed) data = xml->Text();
+	// After every patch, to count what the mods add to the maps.
+	if (rel == kPlaceObjectsPath) {
+		const int objects = AddMidMapBlock(data);
+		changed = changed || objects > 0;
+		if (objects) LogI("patch", "random maps %d a side: %d kinds of object", kMidMapSide, objects);
+		else LogW("patch", "%s has no medium or large map to take the reduced one from, or brings its own", rel.c_str());
+	}
 	return changed;
 }
 

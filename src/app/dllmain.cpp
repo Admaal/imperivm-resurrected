@@ -56,6 +56,7 @@
 #include "mods/netmods.h"
 #include "mods/downloads.h"
 #include "game/autosave.h"
+#include "game/midmapshape.h"
 #include "game/seasondecors.h"
 #include "net/steamnet.h"
 #include "ui/leaguemapthumb.h"
@@ -274,6 +275,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 		DlStartUpdateCheck();
 		InstallAutosave(knownExe);
 		InstallSeasonDecors(knownExe);
+		InstallMidMapShape(knownExe);
 		MediaInstall(knownExe);
 		InstallMpSave(knownExe);
 		InstallExactSave(knownExe);

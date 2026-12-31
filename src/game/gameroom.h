@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/midmap.h"
 #include "game/bonuses.h"
 #include "mods/modoptions.h"
 
@@ -22,7 +23,9 @@ const unsigned kRuleCheats = 0x8000000;
 const unsigned kRuleNoTimers = 0x40000000;
 // Nobody can change the game speed during the game (game/options.h); without it, as in rooms of older builds, everybody can.
 const unsigned kRuleFixedSpeed = 0x80000000u;
-const unsigned kRuleBaseMask = kRuleBlindPick | kRuleFreeAttach | kRuleLockDiplomacy | kRuleCheats | kRuleNoTimers | kRuleFixedSpeed;
+const unsigned kRuleBaseMask = kRuleBlindPick | kRuleFreeAttach | kRuleLockDiplomacy | kRuleCheats | kRuleNoTimers | kRuleFixedSpeed | kRuleMidMap;
+// The rules a preset fixes and is recognized by: not the size of the map.
+constexpr unsigned PresetRules(unsigned rules) { return rules & kRuleBaseMask & ~kRuleMidMap; }
 unsigned GameRuleMask();
 #define kRuleMask (GameRuleMask())
 
@@ -62,6 +65,13 @@ struct GameRoomOption {
 	std::vector<std::string> keys;
 	int sel = -1;
 };
+
+// The list of the random maps' sizes, and whether its choice is the large one, the only one the reduced large map changes.
+inline constexpr int kMapSizeOption = 0x01000008;
+inline bool RoomSizeIsLarge(const GameRoomOption &size)
+{
+	return size.id == kMapSizeOption && size.sel >= 0 && size.sel < static_cast<int>(size.keys.size()) && size.keys[size.sel] == "large";
+}
 
 // After the label of a list in GameRoomSnapshot::optionsText, the line with the game's key of the choice (mods/lang.h): the host's
 // text is in its language, the key is shown in each player's.

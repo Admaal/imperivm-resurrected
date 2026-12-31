@@ -522,7 +522,7 @@ void DoAction(int action, int arg)
 			if (arg >= 0 && arg < kPresetCount) {
 				const Preset &pr = kPresets[arg];
 				g_s.game.siteFlags = pr.sites;
-				g_s.game.rules = pr.rules | (g_s.game.rules & ModOptionsMask());
+				g_s.game.rules = pr.rules | (g_s.game.rules & (ModOptionsMask() | kRuleMidMap));
 				GameRoomSetSiteFlags(pr.sites);
 				GameRoomSetRules(g_s.game.rules);
 				if (pr.game) {

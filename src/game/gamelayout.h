@@ -39,7 +39,7 @@ constexpr int kStatePlaying = 1;
 
 // The game settings (addr::kGameSettings): a team and a race byte for each of the 8 players, then their entries, each with the race,
 // the type (0 human, 1 AI), the bonus and the slot of the room.
-constexpr size_t kSettingsTeams = 0x54, kSettingsRaces = 0x5c, kSettingsEntries = 0xa4, kSettingsEntrySize = 0xc0;
+constexpr size_t kSettingsRandomMap = 0x28, kSettingsMapSide = 0x50, kSettingsTeams = 0x54, kSettingsRaces = 0x5c, kSettingsEntries = 0xa4, kSettingsEntrySize = 0xc0;
 constexpr size_t kEntryRace = 0, kEntryType = 8, kEntryBonus = 0x38, kEntrySlot = 0xa0;
 constexpr int kSettingsEntryCount = 8, kEntryTypeAi = 1;
 

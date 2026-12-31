@@ -819,6 +819,9 @@ bool LinkOfferShown(const State &st);
 void PaintLinkOffer(Painter &p, const State &st);
 std::map<std::string, std::string> PublishedOptions(const State &st);
 std::string RoomOptionText(const State &st, int id, const char *published);
+// The random map of the room is the large one, reduced (core/midmap.h).
+bool RoomMapReduced(const State &st);
+std::string RoomSizeText(const State &st);
 // The league's id of the room's random map type ("coastal"): the one behind the host's choice, else the one its text names; empty
 // when neither says.
 std::string RoomRandomMapType(const State &st);

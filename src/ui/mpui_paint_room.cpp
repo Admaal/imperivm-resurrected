@@ -1144,7 +1144,7 @@ void PaintSummary(Painter &p, const State &st, int cardX, int cardY, int cardW, 
 		Kind kind;
 	};
 	// Row by row: map, size and mode; limit, gold and population; fog, explored map and speed (in pairs when there is no room for three).
-	static const Line kLines[] = {{"Map", 0, nullptr, kChoice}, {"Size", 0x01000008, "Map size", kChoice}, {"Mode", 0x1002, "Game type", kChoice},
+	static const Line kLines[] = {{"Map", 0, nullptr, kChoice}, {"Size", kMapSizeOption, "Map size", kChoice}, {"Mode", 0x1002, "Game type", kChoice},
 		{"Limit", 0x1003, "Limit", kChoice}, {"Starting gold", 0x1005, "Starting gold", kChoice}, {"Population", 0x1004, "Population", kChoice},
 		{"Fog of war", 0x1007, "No fog", kNo}, {"Explored map", 0x1008, "Map pre-explored", kYes}, {"Speed", 0, nullptr, kSpeed}};
 	auto valueOf = [&](const Line &l) -> std::string {
@@ -1153,7 +1153,7 @@ void PaintSummary(Painter &p, const State &st, int cardX, int cardY, int cardW, 
 			return std::to_string(SpeedPercent(g.gameSpeed >= kRoomSpeedMin ? g.gameSpeed : g.normalSpeed)) + " %";
 		}
 		if (!l.published) return RoomMapLabel(st);
-		const std::string v = RoomOptionText(st, l.id, l.published);
+		const std::string v = l.id == kMapSizeOption ? RoomSizeText(st) : RoomOptionText(st, l.id, l.published);
 		if (l.kind == kChoice || (v != "yes" && v != "no")) return v;
 		return (v == "yes") == (l.kind == kYes) ? "Yes" : "No";
 	};

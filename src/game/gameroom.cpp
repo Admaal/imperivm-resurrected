@@ -352,7 +352,7 @@ void SelectCombo(void *combo, int index)
 	if (combo) reinterpret_cast<ComboSetSelected_t>(addr::kComboSetSelected)(combo, nullptr, index, 1);
 }
 
-const int kMapSizeCombo = 0x01000008;
+const int kMapSizeCombo = kMapSizeOption;
 const int kMapSizes = 3;
 const size_t kTemplateEntrySize = 0x44;
 const size_t kTemplateSizeField = 0x38;
@@ -875,6 +875,9 @@ void TakeSnapshot()
 				const char *label;
 			} kSites[] = {{kSiteRuins, "No ruins"}, {kSiteCaves, "No caves"}, {kSiteItems, "No item sites"},
 				{kSiteStrongholds, "No neutral strongholds"}};
+			for (const GameRoomOption &o : s.options) {
+				if (o.id == kMapSizeCombo && (s.rules & kRuleMidMap) && RoomSizeIsLarge(o)) s.optionsText += std::string(kMidMapPublished) + ": yes\n";
+			}
 			for (const auto &site : kSites) s.optionsText += std::string(site.label) + ": " + ((s.siteFlags & site.bit) ? "yes" : "no") + "\n";
 		}
 		if (s.host) {
@@ -1224,7 +1227,7 @@ int __fastcall HookApplyToGame(void *self, void *edx, char *opts)
 		unsigned &flags = *reinterpret_cast<unsigned *>(opts + 0x34);
 		const bool random = *reinterpret_cast<int *>(opts + 0x18) != 0;
 		const unsigned rules = g_lockOn ? g_lockRules : g_ruleFlags, sites = g_lockOn ? g_lockSites : g_siteFlags;
-		flags = (flags & ~(kSiteMask | kRuleMask)) | (random ? sites : 0) | (rules & (random ? ~0u : ~kSeasonBits));
+		flags = (flags & ~(kSiteMask | kRuleMask)) | (random ? sites : 0) | (rules & (random ? ~0u : ~(kSeasonBits | kRuleMidMap)));
 		// OnApply (006f6320) publishes this block after ApplyToGame; its +0x5c becomes the game's speed (TVXGameSettings +0xd98).
 		int &speed = *reinterpret_cast<int *>(opts + kOptGameSpeed);
 		if (g_lockOn && speed != g_lockSpeed) {
@@ -1349,6 +1352,13 @@ void __fastcall HookBuildSettings(void *dlg, void *edx, void *settings)
 	g_pendingRules = rules;
 	g_pendingRulesTick = GetTickCount() | 1;
 	if (g_gameRunning) ModRulesSetActive(rules);
+	if (char *gs = settings ? *static_cast<char **>(settings) : nullptr) {
+		int &side = At<int>(gs, layout::kSettingsMapSide);
+		const bool random = At<int>(gs, layout::kSettingsRandomMap) != 0;
+		const int wanted = MapSideFor(random, side, rules);
+		if (wanted != side) LogI("room", "random map: %d a side instead of %d (reduced large map)", wanted, side);
+		side = wanted;
+	}
 	LogI("room", "game rules: (room) 0x%x%s", rules, g_gameRunning ? " (a game was in progress)" : "");
 }
 

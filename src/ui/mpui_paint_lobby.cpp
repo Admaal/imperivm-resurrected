@@ -408,6 +408,8 @@ RoomFacts FactsOf(const OnlineLobby &g)
 		out.mapType = LeagueMapTypeOfText(type.empty() ? g.map : type);
 	}
 	fact("Size", "Map size");
+	std::string reduced;
+	if (take(kMidMapPublished, reduced) && reduced == "yes" && !out.facts.empty() && pub.count("Map size")) out.facts.back().value = TrFmt("%s (reduced)", {out.facts.back().value});
 	fact("Mode", "Game type");
 	fact("Limit", "Limit");
 	fact("Population", "Population");

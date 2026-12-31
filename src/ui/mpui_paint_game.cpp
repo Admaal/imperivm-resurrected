@@ -39,6 +39,22 @@ std::string RoomOptionText(const State &st, int id, const char *published)
 	return it == pub.end() ? std::string() : it->second;
 }
 
+bool RoomMapReduced(const State &st)
+{
+	const GameRoomSnapshot &g = st.game;
+	if (g.host || !g.online)
+		return g.randomMap && (g.rules & kRuleMidMap) && std::any_of(g.options.begin(), g.options.end(), [](const GameRoomOption &o) { return RoomSizeIsLarge(o); });
+	const std::map<std::string, std::string> pub = PublishedOptions(st);
+	const auto it = pub.find(kMidMapPublished);
+	return it != pub.end() && it->second == "yes";
+}
+
+std::string RoomSizeText(const State &st)
+{
+	const std::string size = RoomOptionText(st, kMapSizeOption, "Map size");
+	return RoomMapReduced(st) && !size.empty() ? TrFmt("%s (reduced)", {size}) : size;
+}
+
 std::string RoomMapLabel(const State &st)
 {
 	const GameRoomSnapshot &g = st.game;
@@ -94,6 +110,7 @@ const char *RoomOptionHelp(const char *label)
 		{"Preset", "Classic: like the original game. Competitive: 5000 gold, normal population, no bonuses, unexplored map with fog and diplomacy locked. Various: 10000 gold, high population, with bonuses, explored map and no fog. Competitive and Various also turn on shared control."},
 		{"Map type", "The terrain the random map is made with, or a scenario already drawn."},
 		{"Size", "The size of the random map. Some types of map do not exist in every size."},
+		{"Reduced large map", "With the large size, a map between medium and large: a bit more than twice the land of the medium one."},
 		{"Remove from map", "Neutral sites that are not generated on the random map: ruins, caves, item locations and strongholds (these only appear on large maps)."},
 		{"Mode", "The goal that wins the game."},
 		{"Game type", "The goal that wins the game."},
@@ -275,7 +292,7 @@ void PaintMapCard(Painter &p, const State &st, int x, int y, int w, int h)
 		if (d->origin.kind == kMapMod) line(Tr("From: "), d->origin.modName, pal::redText);
 	}
 	else {
-		line(Tr("Size"), RoomOptionText(st, 0x01000008, "Map size"), pal::text);
+		line(Tr("Size"), RoomSizeText(st), pal::text);
 	}
 	int positions = 0;
 	for (const GameRoomSlot &s : g.slots) positions += s.exists ? 1 : 0;
@@ -381,7 +398,11 @@ void PaintOptionsCard(Painter &p, const State &st, int x, int y, int w, int h)
 			grid.Combo("Preset", preset >= 0 ? kPresets[preset].name : "Custom setup", preset != 0, canEdit, kDropPreset, 0, nullptr);
 		}
 		comboRow(0x1000, "Map type", "Map type");
-		comboRow(0x01000008, "Size", "Map size");
+		comboRow(kMapSizeOption, "Size", "Map size");
+		{
+			const bool large = g.randomMap && std::any_of(g.options.begin(), g.options.end(), [](const GameRoomOption &o) { return RoomSizeIsLarge(o); });
+			grid.Toggle("Reduced large map", RoomMapReduced(st), canEdit && !load && large, kGRuleToggle, static_cast<int>(kRuleMidMap), nullptr);
+		}
 		if (!load) {
 			std::string removed;
 			static const struct {

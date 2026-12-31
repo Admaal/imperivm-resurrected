@@ -622,6 +622,8 @@ void *__cdecl HookGenerateRandomMap(unsigned params, int *out)
 	g_genActive = params != 0;
 	void *r = g_origGenerateMap(params, out);
 	g_genActive = false;
+	// The game goes on with an empty map and says nothing.
+	if (r) LogE("room", "the random map could not be made: %s", static_cast<const char *>(r));
 	return r;
 }
 
