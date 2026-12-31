@@ -165,6 +165,8 @@ inline constexpr uintptr_t kHeroMovePointIdleCheck = 0x0052e84c;
 inline constexpr uintptr_t kHeroMoveObjPathReset = 0x0052eaa5;
 inline constexpr uintptr_t kHeroMoveObjIdleCheck = 0x0052eac1;
 inline constexpr uintptr_t kUpdateArmyExperience = 0x0052fc50;
+// CVXHero::SetExperience (__thiscall hero, experience, announce the level): every gain and Unit::SetLevel go through it.
+inline constexpr uintptr_t kHeroSetExperience = 0x00530a60;
 inline constexpr uintptr_t kItemsReaderLoadFile = 0x00535c50;
 inline constexpr uintptr_t kLinkIntoCell = 0x0053ce50;
 // CVXMapObj::StartAnimThread (__thiscall: delay): the timer that moves the object's animation on.
