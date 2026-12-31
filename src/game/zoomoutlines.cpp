@@ -484,6 +484,10 @@ std::vector<ZoomCave> ZoomOutlinesCaves()
 void InstallZoomOutlines(bool knownExe)
 {
 	if (!knownExe) return;
+	// The reduced large map (core/midmap.h) takes the outlines of the large one; the game looked for those of zoom0, which are not there.
+	static const uint8_t kOnlyLarge[] = {0x0f, 0x95, 0xc2}, kAnyOther[] = {0x90, 0x90, 0x90};
+	if (!PatchCode(addr::kOutlineZoomSite, kOnlyLarge, kAnyOther, sizeof(kAnyOther)))
+		LogE("game", "zoom map outlines: the code that picks their size is not the expected one; a reduced large map has none");
 	if (!HookFunction(addr::kZoomOutlineIconDraw, &HookOutlineDraw, &g_origOutline)) {
 		LogE("game", "zoom map outlines: NOT available, the game's are drawn");
 		return;

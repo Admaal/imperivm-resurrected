@@ -66,7 +66,7 @@ int MatchPreset(unsigned sites, unsigned rules, const OptionGetter &get)
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < kPresetCount; i++) {
 			if (kPresets[i].game != (pass == 0)) continue;
-			if (kPresets[i].sites == (sites & kSiteMask) && kPresets[i].rules == (rules & kRuleBaseMask) && PresetGameMatches(kPresets[i], get)) return i;
+			if (kPresets[i].sites == (sites & kSiteMask) && kPresets[i].rules == PresetRules(rules) && PresetGameMatches(kPresets[i], get)) return i;
 		}
 	}
 	return -1;

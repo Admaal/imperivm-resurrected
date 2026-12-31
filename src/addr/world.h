@@ -428,6 +428,8 @@ inline constexpr uintptr_t kComputePalette = 0x00619fe0;
 inline constexpr uintptr_t kPaletteShaderCacheClear = 0x0061ae00;
 // CSelectionImages::GetImageForSize (__thiscall, radius, 0): the sheet of the selection ring for that radius.
 inline constexpr uintptr_t kSelectionImageForSize = 0x0061b2e0;
+// CVXZoomMapOutlineIcon's picture: the setne dl of "width - 1 == 7FFFh ? 32 : 0", the N of outlines/zoomN for a side that is not 8192 or 16384.
+inline constexpr uintptr_t kOutlineZoomSite = 0x0061d056;
 inline constexpr uintptr_t kMiniMapEntityBitmap = 0x0061db20;
 // CVXTerrain::DrawCache: thiscall(terrain, dc), blits the terrain's cache first in RenderToDC.
 inline constexpr uintptr_t kTerrainDrawCache = 0x0061e1d0;

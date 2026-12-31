@@ -3,6 +3,7 @@
 // Part of Imperivm Resurrected. GPL-3.0-or-later license with an exception for Steamworks: see LICENSE and ADDITIONAL-PERMISSION.md.
 #include "check.h"
 
+#include "game/gameroom.h"
 #include "game/roomprefs.h"
 
 static const unsigned kBase = 0x10000 | 0x20000;
@@ -114,6 +115,16 @@ static void OutOfRangeValueIsClamped()
 	CHECK_EQ(ModOptionGet(level, RoomRulesFromSaved({Season(), level}, true, 0, kBase, values)), 2);
 }
 
+// The size of the map comes back with the rules of a room or of a map's memory.
+static void MapSizeComesBack()
+{
+	int used = 0;
+	const ModOption flag = Make("flag", 0, 1, used);
+	const std::map<std::string, int> values = {{kSeasonOptionId, 1}, {"flag", 0}};
+	CHECK_EQ(RoomRulesFromSaved({Season(), flag}, true, kRuleMidMap, kRuleBaseMask, values) & kRuleMidMap, kRuleMidMap);
+	CHECK_EQ(RoomRulesFromSaved({Season(), flag}, true, 0, kRuleBaseMask, values) & kRuleMidMap, 0u);
+}
+
 int main()
 {
 	TextComesBackIntact();
@@ -124,5 +135,6 @@ int main()
 	RemovedOptionLeavesNothingBehind();
 	OldRulesAreReadOnce();
 	OutOfRangeValueIsClamped();
+	MapSizeComesBack();
 	return test::Summary("roomprefs");
 }
