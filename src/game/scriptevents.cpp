@@ -7,6 +7,7 @@
 #include "mods/mods.h"
 #include "mods/modvars.h"
 #include "game/scriptevents.h"
+#include "game/eventslots.h"
 #include "game/gamelayout.h"
 #include "game/gamestats.h"
 #include "game/i1engine.h"
@@ -15,10 +16,12 @@
 #include <atomic>
 #include <string>
 #include <vector>
+#include "addr/engine.h"
 #include "addr/state.h"
 #include "addr/script.h"
 #include "addr/world.h"
 #include "core/winpath.h"
+#include "hooks/gameload.h"
 
 namespace {
 typedef void(__fastcall *StartVictory_t)(void *map);
@@ -41,7 +44,15 @@ struct Event {
 	const char *sig;
 	int slot;
 };
-const Event kOnGameStart = {"OnGameStart", "void", 20};
+const Event kOnGameStart = {"OnGameStart", "void", kGameStartSlot};
+
+// An object with scripts: how many slots it has for them (MaxScripts, saved with it). The thread of slot n has the number kScriptThreads + n.
+const size_t kScriptSlots = 0x1c;
+const unsigned kScriptThreads = 0x4ba74bd;
+typedef void *(__fastcall *FindThread_t)(void *owner, void *edx, unsigned id);
+typedef void(__fastcall *DeleteThread_t)(void *owner, void *edx, unsigned id);
+typedef void *(__fastcall *FindScript_t)(void *lib, void *edx, const char *name);
+FindScript_t g_origFindScript = nullptr;
 
 bool FileExists(const std::string &p)
 {
@@ -59,6 +70,9 @@ void RunEvent(void *host, const Event &e)
 		if (FileExists(dir + "\\events\\" + e.name + ".vs")) scripts.push_back({"mods/" + folder + "/events/" + e.name + ".vs", folder});
 	}
 	if (FileExists(GameDir() + "\\imperivm-resurrected\\events\\" + e.name + ".vs")) scripts.push_back({std::string("imperivm-resurrected/events/") + e.name + ".vs", "imperivm-resurrected\\events"});
+	if (scripts.empty()) return;
+	int &slots = At<int>(host, kScriptSlots);
+	slots = ScriptSlotsFor(slots, e.slot);
 	void *lib = *reinterpret_cast<void **>(addr::kScriptLibrary);
 	for (const auto &s : scripts) {
 		const char *err = lib ? reinterpret_cast<LoadScriptFile_t>(addr::kLoadScriptFile)(lib, nullptr, s.first.c_str(), s.first.c_str(), e.sig, 0) : "no script library";
@@ -236,6 +250,33 @@ void __fastcall HookStartVictory(void *map)
 	RunEvent(map, kOnGameStart);
 }
 
+void *__fastcall HookFindScript(void *lib, void *edx, const char *name)
+{
+	void *script = g_origFindScript(lib, edx, name);
+	if (script || !name || !IsGameStartScript(name)) return script;
+	const char *err = reinterpret_cast<LoadScriptFile_t>(addr::kLoadScriptFile)(lib, nullptr, name, name, kOnGameStart.sig, 0);
+	if (err) {
+		LogE("event", "%s of the loaded game does not compile or cannot be read: %s", name, err);
+		return nullptr;
+	}
+	LogI("event", "%s read for the loaded game", name);
+	return g_origFindScript(lib, edx, name);
+}
+
+// A save of an older build has these scripts as an address (game/eventslots.h): without them the match can go on.
+void DropLostScripts(int)
+{
+	void *map = *reinterpret_cast<void **>(addr::kMap);
+	if (!map || ScriptSlotIsSaved(At<int>(map, kScriptSlots), kGameStartSlot)) return;
+	const unsigned id = kScriptThreads + kGameStartSlot;
+	int dropped = 0;
+	while (dropped < 64 && reinterpret_cast<FindThread_t>(addr::kFindThread)(map, nullptr, id)) {
+		reinterpret_cast<DeleteThread_t>(addr::kDeleteThread)(map, nullptr, id);
+		dropped++;
+	}
+	if (dropped) LogW("event", "%d OnGameStart scripts of this saved game were not saved whole by an older version: the game goes on without them", dropped);
+}
+
 }
 
 void SetDefeatListener(void (*listener)(int player)) { g_defeatListener = listener; }
@@ -248,6 +289,10 @@ void InstallScriptEvents(bool knownExe)
 		LogE("script", "events: could not hook StartVictoryScripts");
 		return;
 	}
+	if (!HookFunction(addr::kFindScript, &HookFindScript, &g_origFindScript)) {
+		LogE("script", "events: could not hook the search of scripts (a saved game with an OnGameStart script may not load)");
+	}
+	if (InstallGameLoadHook(true)) OnGameLoaded(&DropLostScripts);
 	if (!HookFunction(addr::kProcessDeath, &HookProcessDeath, &g_origProcessDeath)) {
 		LogE("script", "events: could not hook ProcessDeath (OnObjectDie will not be available)");
 	}
