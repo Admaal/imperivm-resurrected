@@ -49,5 +49,5 @@ Example: [`examples/random-map-example`](examples/random-map-example) (a ring of
 - It changes gameplay: every player must have the same mod.
 - "Find game" uses a fixed list of five game types: a new type only shows up in games you create yourself.
 - You can't create new biomes: the game has four fixed zones. You can change what each one holds with [patches](patches.md) on `data\randommap\terrainmix.xml`, `placetrees.xml` and `placeobjects.xml`.
-- The room's "Reduced large map" is 24576 units a side, between the medium (16384) and the large (32768). Its objects are worked out from the `mapsize="16384"` and `mapsize="32768"` blocks of `data\randommap\placeobjects.xml`, after every patch: what a mod adds to both is there too, in between. To choose them yourself, add a `<PlaceGameObjects mapsize="24576">`.
+- The room's "Medium" size is 24576 units a side, between normal (16384, `medium` in the limits of a template) and large (32768). It is there for the types of map that exist in the large size. Its objects are worked out from the `mapsize="16384"` and `mapsize="32768"` blocks of `data\randommap\placeobjects.xml`, after every patch: what a mod adds to both is there too, in between. To choose them yourself, add a `<PlaceGameObjects mapsize="24576">`.
 - Test with the player count you plan to allow.

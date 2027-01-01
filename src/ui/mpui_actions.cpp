@@ -11,6 +11,7 @@
 #include "core/names.h"
 #include "game/mappreview.h"
 #include "game/roomhold.h"
+#include "game/roomsizes.h"
 #include "ui/modui.h"
 #include "mods/mods_campaign.h"
 #include "mods/modoptions.h"
@@ -573,13 +574,19 @@ void DoAction(int action, int arg)
 		}
 		else if (idx >= 0 && idx < static_cast<int>(g_s.game.options.size())) {
 			GameRoomOption &o = g_s.game.options[idx];
-			if (arg >= 0 && arg < static_cast<int>(o.itemDisabled.size()) && o.itemDisabled[arg]) {
+			const RoomSizePick pick = RoomSizePicked(o, g_s.game.rules, RoomCanBeMedium(g_s.game), arg);
+			if (pick.index < 0) break;
+			if (pick.index < static_cast<int>(o.itemDisabled.size()) && o.itemDisabled[pick.index]) {
 				ModUiToast("This map type does not exist in that size");
 				break;
 			}
-			o.sel = arg;
-			Predict(kPredOptSel, o.id, arg);
-			GameRoomSetOption(o.id, arg);
+			if (pick.rules != g_s.game.rules) {
+				g_s.game.rules = pick.rules;
+				GameRoomSetRules(pick.rules);
+			}
+			o.sel = pick.index;
+			Predict(kPredOptSel, o.id, pick.index);
+			GameRoomSetOption(o.id, pick.index);
 		}
 		break;
 	}

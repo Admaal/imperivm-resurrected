@@ -13,6 +13,7 @@
 #include "core/winpath.h"
 #include "mods/modoptions.h"
 #include "game/civs.h"
+#include "game/roomsizes.h"
 #include "net/rejoin.h"
 
 #include "ui/gestures.h"
@@ -937,6 +938,11 @@ std::vector<std::string> DropItems(const State &st, int &sel)
 	}
 	if (idx >= 0 && idx < static_cast<int>(st.game.options.size())) {
 		const GameRoomOption &o = st.game.options[idx];
+		if (o.id == kMapSizeOption) {
+			const RoomSizes sizes = RoomSizesShown(o, st.game.rules, RoomCanBeMedium(st.game), Tr("Medium"));
+			sel = sizes.sel;
+			return sizes.items;
+		}
 		sel = o.sel;
 		if (o.id != 0x1000) return o.items;
 		std::vector<std::string> items;
@@ -1047,8 +1053,9 @@ void PaintDropList(Painter &p, const State &st)
 	std::vector<DropItem> shown = ToDropItems(items);
 	if (st.dropKind == kDropOption && st.dropIndex >= 0 && st.dropIndex < static_cast<int>(st.game.options.size())) {
 		const GameRoomOption &o = st.game.options[st.dropIndex];
-		for (size_t i = 0; i < shown.size() && i < o.itemDisabled.size(); i++) {
-			shown[i].disabled = o.itemDisabled[i] != 0;
+		const std::vector<char> disabled = RoomSizesShown(o, st.game.rules, RoomCanBeMedium(st.game), "").disabled;
+		for (size_t i = 0; i < shown.size() && i < disabled.size(); i++) {
+			shown[i].disabled = disabled[i] != 0;
 			if (shown[i].disabled) shown[i].tip = "This map type does not exist in that size";
 		}
 	}

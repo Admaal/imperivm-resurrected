@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "core/hpfs.h"
+#include "core/midmap.h"
 
 namespace {
 const char kGridMagic[4] = {'D', 'I', 'R', 'G'};
@@ -360,7 +361,8 @@ const char *MapSizeName(int units)
 {
 	if (units <= 0) return "";
 	if (units <= 8192) return "Small";
-	if (units <= 16384) return "Medium";
+	if (units <= 16384) return "Normal";
+	if (units <= kMidMapSide) return "Medium";
 	return "Large";
 }
 

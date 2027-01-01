@@ -409,7 +409,7 @@ RoomFacts FactsOf(const OnlineLobby &g)
 	}
 	fact("Size", "Map size");
 	std::string reduced;
-	if (take(kMidMapPublished, reduced) && reduced == "yes" && !out.facts.empty() && pub.count("Map size")) out.facts.back().value = TrFmt("%s (reduced)", {out.facts.back().value});
+	if (take(kMidMapPublished, reduced) && reduced == "yes" && !out.facts.empty() && pub.count("Map size")) out.facts.back().value = Tr("Medium");
 	fact("Mode", "Game type");
 	fact("Limit", "Limit");
 	fact("Population", "Population");
