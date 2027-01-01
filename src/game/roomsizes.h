@@ -24,3 +24,6 @@ struct RoomSizePick {
 	unsigned rules = 0;
 };
 RoomSizePick RoomSizePicked(const GameRoomOption &size, unsigned rules, bool canBeMedium, int shown);
+
+// The size chosen in that list; empty when none is.
+std::string RoomSizeChosen(const GameRoomOption &size, unsigned rules, bool canBeMedium, const std::string &medium);

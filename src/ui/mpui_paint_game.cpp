@@ -10,6 +10,7 @@
 #include "core/leaguemaps.h"
 #include "game/gamemodes.h"
 #include "game/mappreview.h"
+#include "game/roomsizes.h"
 #include "mods/modoptions.h"
 #include "ui/hovertip.h"
 #include "ui/mpui_internal.h"
@@ -39,20 +40,19 @@ std::string RoomOptionText(const State &st, int id, const char *published)
 	return it == pub.end() ? std::string() : it->second;
 }
 
-bool RoomMapReduced(const State &st)
-{
-	const GameRoomSnapshot &g = st.game;
-	if (g.host || !g.online)
-		return g.randomMap && (g.rules & kRuleMidMap) && std::any_of(g.options.begin(), g.options.end(), [](const GameRoomOption &o) { return RoomSizeIsLarge(o); });
-	const std::map<std::string, std::string> pub = PublishedOptions(st);
-	const auto it = pub.find(kMidMapPublished);
-	return it != pub.end() && it->second == "yes";
-}
-
 std::string RoomSizeText(const State &st)
 {
-	const std::string size = RoomOptionText(st, kMapSizeOption, "Map size");
-	return RoomMapReduced(st) && !size.empty() ? Tr("Medium") : size;
+	const GameRoomSnapshot &g = st.game;
+	if (g.host || !g.online) {
+		for (const GameRoomOption &o : g.options) {
+			if (o.id == kMapSizeOption) return RoomSizeChosen(o, g.rules, RoomCanBeMedium(g), Tr("Medium"));
+		}
+		return "";
+	}
+	const std::map<std::string, std::string> pub = PublishedOptions(st);
+	const auto size = pub.find("Map size"), reduced = pub.find(kMidMapPublished);
+	if (size == pub.end() || size->second.empty()) return "";
+	return reduced != pub.end() && reduced->second == "yes" ? Tr("Medium") : size->second;
 }
 
 bool RoomCanBeMedium(const GameRoomSnapshot &g)
@@ -381,6 +381,7 @@ void PaintOptionsCard(Painter &p, const State &st, int x, int y, int w, int h)
 														  : (scenario != pub.end() ? scenario->second : "");
 				v = name.empty() ? MapTypeLabel(v) : Tr("Scenario: ") + name;
 			}
+			else if (id == kMapSizeOption && v != "—") v = RoomSizeText(st);
 			grid.Combo(label, v, false, enabled && index >= 0, kDropOption, index < 0 ? 0 : index, nullptr);
 		};
 		auto checkRow = [&](int id, const char *label, const char *published, bool inverted) {

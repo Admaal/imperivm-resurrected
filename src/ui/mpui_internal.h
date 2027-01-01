@@ -819,8 +819,6 @@ bool LinkOfferShown(const State &st);
 void PaintLinkOffer(Painter &p, const State &st);
 std::map<std::string, std::string> PublishedOptions(const State &st);
 std::string RoomOptionText(const State &st, int id, const char *published);
-// The random map of the room is the large one, reduced (core/midmap.h).
-bool RoomMapReduced(const State &st);
 // The room's list of sizes has the medium one (game/roomsizes.h).
 bool RoomCanBeMedium(const GameRoomSnapshot &g);
 std::string RoomSizeText(const State &st);

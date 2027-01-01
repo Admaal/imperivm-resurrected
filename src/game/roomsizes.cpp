@@ -35,3 +35,9 @@ RoomSizePick RoomSizePicked(const GameRoomOption &size, unsigned rules, bool can
 	if (large < 0) return {shown, rules};
 	return {shown > large ? shown - 1 : shown, shown == large ? rules | kRuleMidMap : rules & ~kRuleMidMap};
 }
+
+std::string RoomSizeChosen(const GameRoomOption &size, unsigned rules, bool canBeMedium, const std::string &medium)
+{
+	const RoomSizes shown = RoomSizesShown(size, rules, canBeMedium, medium);
+	return shown.sel >= 0 && shown.sel < static_cast<int>(shown.items.size()) ? shown.items[static_cast<size_t>(shown.sel)] : std::string();
+}

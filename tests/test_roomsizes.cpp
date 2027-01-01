@@ -75,8 +75,21 @@ static void OnlyWhereItCanBe()
 	CHECK_EQ(RoomSizePicked(unknown, kOther, true, 2).index, 2);
 }
 
+// The closed list says what was chosen in it, not the game's size behind it.
+static void ChosenIsWhatItSays()
+{
+	const char *const names[] = {"Pequeño", "Normal", "Mediano", "Grande"};
+	for (int shown = 0; shown < 4; shown++) {
+		const RoomSizePick p = RoomSizePicked(Sizes(0), kOther, true, shown);
+		CHECK_EQ(RoomSizeChosen(Sizes(p.index), p.rules, true, "Mediano"), std::string(names[shown]));
+	}
+	CHECK_EQ(RoomSizeChosen(Sizes(2), kRuleMidMap, false, "Mediano"), std::string("Grande"));
+	CHECK_EQ(RoomSizeChosen(Sizes(-1), 0, true, "Mediano"), std::string());
+}
+
 int main()
 {
+	ChosenIsWhatItSays();
 	SizeListHasMedium();
 	PickingASize();
 	MediumNeedsLarge();
