@@ -52,7 +52,12 @@ bool RoomMapReduced(const State &st)
 std::string RoomSizeText(const State &st)
 {
 	const std::string size = RoomOptionText(st, kMapSizeOption, "Map size");
-	return RoomMapReduced(st) && !size.empty() ? TrFmt("%s (reduced)", {size}) : size;
+	return RoomMapReduced(st) && !size.empty() ? Tr("Medium") : size;
+}
+
+bool RoomCanBeMedium(const GameRoomSnapshot &g)
+{
+	return g.randomMap && !g.optionsLocked;
 }
 
 std::string RoomMapLabel(const State &st)
@@ -109,8 +114,7 @@ const char *RoomOptionHelp(const char *label)
 	} kHelp[] = {
 		{"Preset", "Classic: like the original game. Competitive: 5000 gold, normal population, no bonuses, unexplored map with fog and diplomacy locked. Various: 10000 gold, high population, with bonuses, explored map and no fog. Competitive and Various also turn on shared control."},
 		{"Map type", "The terrain the random map is made with, or a scenario already drawn."},
-		{"Size", "The size of the random map. Some types of map do not exist in every size."},
-		{"Reduced large map", "With the large size, a map between medium and large: a bit more than twice the land of the medium one."},
+		{"Size", "The size of the random map. Medium is between normal and large, with a bit more than twice the land of normal. Some types of map do not exist in every size."},
 		{"Remove from map", "Neutral sites that are not generated on the random map: ruins, caves, item locations and strongholds (these only appear on large maps)."},
 		{"Mode", "The goal that wins the game."},
 		{"Game type", "The goal that wins the game."},
@@ -399,10 +403,6 @@ void PaintOptionsCard(Painter &p, const State &st, int x, int y, int w, int h)
 		}
 		comboRow(0x1000, "Map type", "Map type");
 		comboRow(kMapSizeOption, "Size", "Map size");
-		{
-			const bool large = g.randomMap && std::any_of(g.options.begin(), g.options.end(), [](const GameRoomOption &o) { return RoomSizeIsLarge(o); });
-			grid.Toggle("Reduced large map", RoomMapReduced(st), canEdit && !load && large, kGRuleToggle, static_cast<int>(kRuleMidMap), nullptr);
-		}
 		if (!load) {
 			std::string removed;
 			static const struct {
