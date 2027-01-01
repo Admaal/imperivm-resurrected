@@ -34,6 +34,7 @@
 #include "core/log.h"
 #include "core/version.h"
 #include "hooks/media.h"
+#include "hooks/menumusic.h"
 #include "net/mpsave.h"
 #include "app/compat.h"
 #include "app/overlay.h"
@@ -346,6 +347,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 		InstallAllyColors(knownExe);
 		InstallModernAudio(knownExe);
 		InstallSoundLevels(knownExe);
+		InstallMenuMusic(knownExe);
 		HookBatchEnd();
 		LogHookSummary();
 		LogI("boot", "mod ready in %lu ms", static_cast<unsigned long>(GetTickCount() - bootStart));
