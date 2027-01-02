@@ -6,12 +6,18 @@
 
 namespace addr {
 
+// The match's task that plays Music\*.ogg (thiscall, one argument).
+inline constexpr uintptr_t kMatchMusicTick = 0x00550f90;
 inline constexpr uintptr_t kChannelSetVolume = 0x00637260;
 inline constexpr uintptr_t kAllocSoundChannels = 0x00637400;
+// CSoundManager::StopChannel (thiscall, the channel's index).
+inline constexpr uintptr_t kStopSoundChannel = 0x00637720;
 inline constexpr uintptr_t kCurrentDisplayModeIndex = 0x00676bd0;
 inline constexpr uintptr_t kSoundSetTypeVolume = 0x006af940;
 inline constexpr uintptr_t kSoundEnableType = 0x006af960;
 inline constexpr uintptr_t kUpdateChannelVolumes = 0x006b0810;
+// CSoundManager::PlaySound (thiscall: file, priority, type, x, y, flags, volume).
+inline constexpr uintptr_t kPlaySound = 0x006b0910;
 inline constexpr uintptr_t kApplySoundOptions = 0x006e7210;
 inline constexpr uintptr_t kSaveGameOptionsToIni = 0x006e73e0;
 inline constexpr uintptr_t kApplyResolutionIndex = 0x006e7e30;
