@@ -391,7 +391,8 @@ std::string SetupSummary(const RoomSetup &s)
 {
 	auto text = [&s](int id) {
 		for (const RoomSetupOption &so : s.options) {
-			if (so.id == id && !so.checkbox) return so.text;
+			if (so.id != id || so.checkbox) continue;
+			return id == kMapSizeOption && so.key == "large" && (s.rules & kRuleMidMap) ? Tr("Medium") : so.text;
 		}
 		return std::string();
 	};
@@ -403,7 +404,7 @@ std::string SetupSummary(const RoomSetup &s)
 	}
 	else if (s.random) {
 		if (!text(kMapTypeOption).empty()) parts.push_back(MapTypeLabel(text(kMapTypeOption)));
-		if (!text(0x01000008).empty()) parts.push_back(text(0x01000008));
+		if (!text(kMapSizeOption).empty()) parts.push_back(text(kMapSizeOption));
 	}
 	if (!text(0x1002).empty()) parts.push_back(text(0x1002));
 	if (s.speed >= kRoomSpeedMin) parts.push_back(TrFmt("Speed %s", {std::to_string(SpeedPercent(s.speed)) + " %"}));

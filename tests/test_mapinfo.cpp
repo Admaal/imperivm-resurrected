@@ -209,7 +209,8 @@ void Layers()
 	CHECK_EQ(MapLayerTilePath(defs[0], ""), std::string("spring/grass1024.bmp"));
 	CHECK_EQ(MapLayerTilePath(defs[1], "winter"), std::string("swater.bmp"));
 	CHECK_EQ(std::string(MapSizeName(8192)), std::string("Small"));
-	CHECK_EQ(std::string(MapSizeName(16384)), std::string("Medium"));
+	CHECK_EQ(std::string(MapSizeName(16384)), std::string("Normal"));
+	CHECK_EQ(std::string(MapSizeName(24576)), std::string("Medium"));
 	CHECK_EQ(std::string(MapSizeName(32768)), std::string("Large"));
 	CHECK_EQ(std::string(MapSizeName(0)), std::string(""));
 }
